@@ -62,13 +62,10 @@ can also be written by hand.
 | `type`               | string  | **Required.** `custom:compact-uv-index-card`                       |                                   |
 | `entity`             | string  | **Required.** The UV index now                                     |                                   |
 | `layout`             | string  | `normal`, `compact` or `upright`                                   | `normal`                          |
-| `language`           | string  | The card's own language, such as `fi`                              | Home Assistant's language         |
 | `animate_sun`        | boolean | Let the lit rays glow while the sun is up                          | `true`                            |
 | `show_level`         | boolean | Bars beside the index for its level, and the level's name under it | `true`                            |
 | `show_advice`        | boolean | Whether protection is needed, and of what kind                     | `true`                            |
-| `show_yesterday`     | boolean | Yesterday's highest index                                          | `false`                           |
-| `show_week`          | boolean | The highest index of the last 7 days                               | `false`                           |
-| `show_month`         | boolean | The highest index of the last 30 days                              | `false`                           |
+| `show_peaks`         | boolean | The highest index of yesterday and of the last 7 and 30 days       | `false`                           |
 | `show_daily_chart`   | boolean | Each day's highest index, as bars                                  | `false`                           |
 | `daily_chart_days`   | number  | How many days the bars show, from 2 to 60                          | `14`                              |
 | `daily_chart_rows`   | number  | The bars' height in rows, `1`, `2`, `3` or `0.5`                   | `1`                               |
@@ -138,17 +135,20 @@ The card keeps its configuration, but it no longer lays itself out by its size:
   `compact` chosen for it, and a sections view widens it to its layout's least width.
 - Its rows in a sections view come from its options, so rows set by hand are no longer followed.
 - It shows every part its options turn on, where it used to leave parts out when it was too low for them.
+- `show_peaks` shows the peaks of yesterday and of the last 7 and 30 days together. `show_yesterday`, `show_week` and
+  `show_month` are no longer read, so a card that had any of them needs `show_peaks` turned on.
 - The advice shows at every level, with a text of its own for an index below 3. `show_advice: false` turns it off.
 - The advice is one sentence. A translation that still has the longer texts is cut to the room the card has.
+- `language` is no longer read. The card speaks the language of the Home Assistant user looking at it.
 
 ## Examples
 
-The index with the past week's peak and two weeks of daily bars:
+The index with the peaks of recent days and two weeks of daily bars:
 
 ```yaml
 type: custom:compact-uv-index-card
 entity: sensor.uv_index
-show_week: true
+show_peaks: true
 show_daily_chart: true
 daily_chart_days: 14
 ```
@@ -180,9 +180,9 @@ its options need them.
 The card's texts are in `src/localize/languages/`, one JSON file per language, named by its language code, such as
 `en.json` and `fi.json`. To add a language, copy `en.json` to the new language's code, such as `sv.json`, and translate
 the values. A file may name a region, such as `pt-br.json`. It is used for `pt-BR`, falling back to a file for the
-language alone (`pt.json`), and then to English. Nothing else needs changing. The card finds the file by itself, offers
-it in the editor, and uses it when Home Assistant is set to that language. A text left out falls back to English. Texts
-ending in `_short` are what the narrowest cards show in place of the longer ones, so keep them brief.
+language alone (`pt.json`), and then to English. Nothing else needs changing. The card finds the file by itself and uses
+it when Home Assistant is set to that language. A text left out falls back to English. Texts ending in `_short` are
+what the compact and upright layouts show in place of the longer ones, so keep them brief.
 
 ## Development
 

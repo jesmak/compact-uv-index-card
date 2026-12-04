@@ -254,12 +254,7 @@ export class CompactUvIndexCard extends LitElement {
         if (!config) {
             return 0;
         }
-        const needs = [
-            option(config, "show_daily_chart") ? this.chartDays() : 0,
-            option(config, "show_month") ? LOOKBACK_DAYS : 0,
-            option(config, "show_week") ? WEEK_DAYS : 0,
-            option(config, "show_yesterday") ? 2 : 0,
-        ];
+        const needs = [option(config, "show_daily_chart") ? this.chartDays() : 0, option(config, "show_peaks") ? LOOKBACK_DAYS : 0];
         return Math.max(...needs);
     }
 
@@ -273,7 +268,7 @@ export class CompactUvIndexCard extends LitElement {
 
     private showsPeaks(): boolean {
         const config = this.config;
-        return !!config && (option(config, "show_yesterday") || option(config, "show_week") || option(config, "show_month"));
+        return !!config && option(config, "show_peaks");
     }
 
     /** A chart's height as the options give it. Half a row is a whole one in the normal layout. */
@@ -442,16 +437,11 @@ export class CompactUvIndexCard extends LitElement {
         if (!config || !this.showsPeaks()) {
             return nothing;
         }
-        const wanted: Array<[string, number | null]> = [];
-        if (option(config, "show_yesterday")) {
-            wanted.push(["yesterday", days && days.length >= 2 ? days[days.length - 2].peak : null]);
-        }
-        if (option(config, "show_week")) {
-            wanted.push(["week", days ? peakOf(days, WEEK_DAYS) : null]);
-        }
-        if (option(config, "show_month")) {
-            wanted.push(["month", days ? peakOf(days, LOOKBACK_DAYS) : null]);
-        }
+        const wanted: Array<[string, number | null]> = [
+            ["yesterday", days && days.length >= 2 ? days[days.length - 2].peak : null],
+            ["week", days ? peakOf(days, WEEK_DAYS) : null],
+            ["month", days ? peakOf(days, LOOKBACK_DAYS) : null],
+        ];
         // The long names are for the normal layout, which has the width for them.
         const short = layoutOf(config) === "normal" ? "" : "_short";
         return html`<div class="peaks">
@@ -585,7 +575,7 @@ export class CompactUvIndexCard extends LitElement {
     }
 
     private language(): string {
-        return this.config?.language || this.hass?.locale?.language || this.hass?.language || browserLanguage();
+        return this.hass?.locale?.language || this.hass?.language || browserLanguage();
     }
 
     static get styles(): CSSResultGroup {

@@ -7,8 +7,6 @@ export interface CompactUvIndexCardConfig extends LovelaceCardConfig {
     /** The UV index now. */
     entity: string;
     border_colour?: string;
-    /** A language of its own, instead of Home Assistant's. */
-    language?: string;
 
     /** How the card is laid out: the sun beside labelled figures, a small sun on one row, or the sun above the figures. */
     layout?: Layout;
@@ -19,9 +17,7 @@ export interface CompactUvIndexCardConfig extends LovelaceCardConfig {
     /** Whether protection is needed, and of what kind. On by default. */
     show_advice?: boolean;
     /** The highest index of yesterday, and of the last 7 and 30 days. Off by default. */
-    show_yesterday?: boolean;
-    show_week?: boolean;
-    show_month?: boolean;
+    show_peaks?: boolean;
     /** Each day's highest index, as bars, over `daily_chart_days` days. Off by default. */
     show_daily_chart?: boolean;
     daily_chart_days?: number;
@@ -45,9 +41,7 @@ export const DEFAULTS = {
     animate_sun: true,
     show_level: true,
     show_advice: true,
-    show_yesterday: false,
-    show_week: false,
-    show_month: false,
+    show_peaks: false,
     show_daily_chart: false,
     daily_chart_days: 14,
     daily_chart_rows: 1,

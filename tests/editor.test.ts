@@ -46,13 +46,10 @@ describe("the editor", () => {
         expect(names(found.schema)).toEqual([
             "entity",
             "layout",
-            "language",
             "animate_sun",
             "show_level",
             "show_advice",
-            "show_yesterday",
-            "show_week",
-            "show_month",
+            "show_peaks",
             "border_colour",
             "show_daily_chart",
             "show_hourly_chart",
@@ -60,12 +57,13 @@ describe("the editor", () => {
             "hold_action",
             "double_tap_action",
         ]);
-        expect(found.computeLabel({ name: "entity" })).toBe("UV-indeksin sensori");
-        expect(found.computeHelper({ name: "show_advice" })).toBe("Tarvitaanko suojausta.");
+        expect(found.computeLabel({ name: "entity" })).toBe("UV-indeksin anturi");
+        expect(found.computeHelper({ name: "animate_sun" })).toBe("Auringon säteet hehkuvat, kun aurinko on ylhäällä.");
+        expect(found.computeHelper({ name: "show_advice" })).toBeUndefined();
         expect(found.computeHelper({ name: "border_colour" })).toBeUndefined();
     });
 
-    it("offers a chart's own settings only while the chart is shown", async () => {
+    it("offers a chart's own settings under its toggle, in one column, only while the chart is shown", async () => {
         const found = form(await editor({ show_hourly_chart: true }));
         expect(names(found.schema).filter((name) => name.includes("chart"))).toEqual([
             "show_daily_chart",
@@ -73,6 +71,16 @@ describe("the editor", () => {
             "hourly_chart_hours",
             "hourly_chart_rows",
         ]);
+        const both = form(await editor({ show_daily_chart: true, show_hourly_chart: true }));
+        expect(names(both.schema).filter((name) => name.includes("chart"))).toEqual([
+            "show_daily_chart",
+            "daily_chart_days",
+            "daily_chart_rows",
+            "show_hourly_chart",
+            "hourly_chart_hours",
+            "hourly_chart_rows",
+        ]);
+        expect(JSON.stringify(both.schema)).not.toContain('"grid"');
     });
 
     it("offers half a row for a chart only in the compact and upright layouts, and shows it as one in the normal one", async () => {
@@ -98,13 +106,6 @@ describe("the editor", () => {
         ).toBe("0.5");
     });
 
-    it("offers the languages the card has", async () => {
-        const found = form(await editor());
-        const language = found.schema.find((entry) => entry.name === "language") as
-            { selector: { select: { options: Array<{ value: string }> } } } | undefined;
-        expect(language?.selector.select.options.map((option) => option.value)).toEqual(["en", "fi", "fr"]);
-    });
-
     it("leaves defaults and emptied options out of the configuration", async () => {
         const element = await editor({ daily_chart_days: 20 });
         const changes: CompactUvIndexCardConfig[] = [];
@@ -116,7 +117,6 @@ describe("the editor", () => {
                 detail: {
                     value: {
                         ...formData({ type: "custom:compact-uv-index-card", entity: "sensor.uv" } as never),
-                        language: "",
                         show_daily_chart: true,
                         layout: "compact",
                         daily_chart_rows: "0.5",

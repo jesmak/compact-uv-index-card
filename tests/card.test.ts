@@ -123,8 +123,8 @@ describe("the gauge", () => {
         expect(root(element).querySelector(".disc")?.getAttribute("style")).toBe("");
     });
 
-    it("takes its own language and outline colour", async () => {
-        const element = await card(hass("5.4", "en"), { language: "fi", border_colour: "rgba(255,255,255,.1)" });
+    it("speaks Home Assistant's language whatever an old configuration asks for, and takes its outline colour", async () => {
+        const element = await card(hass("5.4", "fi"), { language: "en", border_colour: "rgba(255,255,255,.1)" } as never);
         expect(root(element).querySelector(".label")?.textContent).toBe("UV-indeksi");
         expect(root(element).querySelector(".peak .name")?.textContent).toBe("Huippu tänään");
         expect(root(element).querySelector(".level")?.textContent).toBe("Kohtalainen");
@@ -149,7 +149,7 @@ describe("the gauge", () => {
         document.body.append(element);
         await settled(element);
         expect(root(element).querySelector(".missing")?.textContent?.trim()).toBe(
-            "No UV index sensor yet. Choose one in the card's settings.",
+            "No UV index sensor is set. Choose one in the card's settings.",
         );
         expect(calls).not.toHaveBeenCalled();
     });
@@ -250,7 +250,7 @@ describe("the level", () => {
 });
 
 describe("the size of the card", () => {
-    const everything = { show_week: true, show_daily_chart: true, show_hourly_chart: true };
+    const everything = { show_peaks: true, show_daily_chart: true, show_hourly_chart: true };
 
     it.each([
         ["normal", {}, { columns: 12, rows: 3, min_columns: 9, max_columns: 12, min_rows: 3, max_rows: 3 }],
@@ -441,9 +441,7 @@ describe("what the recorder adds", () => {
 
     it("shows the peak of yesterday and of the last 7 and 30 days, today's from today's readings", async () => {
         const element = await card(hass("5.4", "en", { days: thirtyDays(7.6), points: [[1, 6.1]] }), {
-            show_yesterday: true,
-            show_week: true,
-            show_month: true,
+            show_peaks: true,
         });
         await settled(element);
         // Today peaks at 6.1, three days ago at 4.8 and ten days ago at 7.6; the rest are 1.
@@ -462,7 +460,7 @@ describe("what the recorder adds", () => {
         const yesterday = (element: CompactUvIndexCard) => root(element).querySelector(".past b")?.textContent;
         // Four minutes, well inside the refresh interval, so only the change of day can make it ask again.
         vi.setSystemTime(new Date(2026, 5, 22, 23, 58));
-        const element = await card(hass("0", "en", { days: [6.2, 3], calls }), { show_yesterday: true });
+        const element = await card(hass("0", "en", { days: [6.2, 3], calls }), { show_peaks: true });
         await settled(element);
         expect(yesterday(element)).toBe("3");
         vi.setSystemTime(new Date(2026, 5, 23, 0, 2));
@@ -474,7 +472,7 @@ describe("what the recorder adds", () => {
 
     it("asks again when it comes back to the page after a while", async () => {
         const calls: Array<Record<string, unknown>> = [];
-        const element = await card(hass("5.4", "en", { days: [5.4, 3], calls }), { show_yesterday: true });
+        const element = await card(hass("5.4", "en", { days: [5.4, 3], calls }), { show_peaks: true });
         await settled(element);
         element.remove();
         vi.setSystemTime(new Date(2026, 5, 22, 12, 20));
@@ -486,7 +484,7 @@ describe("what the recorder adds", () => {
     it("asks again for a configuration changed while it was asking", async () => {
         const calls: Array<Record<string, unknown>> = [];
         const element = await card(hass("5.4", "en", { days: [5.4, 4.2], calls }), { show_daily_chart: true });
-        element.setConfig({ type: "custom:compact-uv-index-card", entity: UV, show_daily_chart: true, show_yesterday: true });
+        element.setConfig({ type: "custom:compact-uv-index-card", entity: UV, show_daily_chart: true, show_peaks: true });
         await settled(element);
         await settled(element);
         expect(calls).toHaveLength(4);
@@ -540,10 +538,10 @@ describe("what the recorder adds", () => {
     });
 
     it("leaves the recent peaks empty for a sensor without statistics, rather than pass today's off as theirs", async () => {
-        const element = await card(hass("5.4", "en", { points: [[1, 6.1]] }), { show_week: true, show_month: true });
+        const element = await card(hass("5.4", "en", { points: [[1, 6.1]] }), { show_peaks: true });
         await settled(element);
         const amounts = [...root(element).querySelectorAll(".past b")].map((node) => node.textContent);
-        expect(amounts).toEqual(["—", "—"]);
+        expect(amounts).toEqual(["—", "—", "—"]);
         expect(texts(element)[1]).toBe("6.1");
     });
 
@@ -560,7 +558,7 @@ describe("what the recorder adds", () => {
     it("takes the live index as today's peak and warns when the recorder doesn't answer", async () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
         const failing = { ...hass("5.4"), callWS: () => Promise.reject(new Error("no recorder")) };
-        const element = await card(failing as HomeAssistant, { show_week: true });
+        const element = await card(failing as HomeAssistant, { show_peaks: true });
         await settled(element);
         expect(texts(element)).toEqual(["5.4", "5.4"]);
         expect(warn).toHaveBeenCalledTimes(2);
@@ -569,7 +567,7 @@ describe("what the recorder adds", () => {
 });
 
 describe("the layouts' texts", () => {
-    const everything = { show_yesterday: true, show_week: true, show_month: true, show_daily_chart: true, show_hourly_chart: true };
+    const everything = { show_peaks: true, show_daily_chart: true, show_hourly_chart: true };
     const names = (element: CompactUvIndexCard) => [...root(element).querySelectorAll(".past .name")].map((node) => node.textContent);
     const chart = (element: CompactUvIndexCard, name: string) =>
         root(element).querySelector(`.${name}-chart`) as HTMLElement & { heading: string; caption: boolean };

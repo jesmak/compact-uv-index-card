@@ -1083,15 +1083,15 @@ async function fetchPoints(hass, id, hours, now) {
 var en_default = {
   common: {
     name: "Compact UV index",
-    description: "The UV index as a sun with a ray for each step, with its level and the day's peak",
+    description: "A UV index gauge with its level, the peaks of recent days and history charts.",
     invalid_configuration: "Choose a UV index sensor for the card",
     invalid_hourly_chart_hours: "Hours in the index chart must be a number",
-    invalid_daily_chart_days: "Days in the bars must be a number",
+    invalid_daily_chart_days: "Days in the peak chart must be a number",
     invalid_layout: "The layout must be normal, compact or upright",
     invalid_chart_rows: "A chart's rows must be 0.5, 1, 2 or 3",
-    invalid_chart_height: "A chart's height must be a number of pixels above zero",
+    invalid_chart_height: "A chart's height must be a number above zero",
     no_entity: "Sensor not found:",
-    no_sensor: "No UV index sensor yet. Choose one in the card's settings.",
+    no_sensor: "No UV index sensor is set. Choose one in the card's settings.",
     index: "UV index",
     peak: "Today's peak",
     peak_short: "Peak",
@@ -1122,36 +1122,31 @@ var en_default = {
     entity: "UV index sensor",
     entity_helper: "The UV index now.",
     layout: "Layout",
-    layout_helper: "Each layout has its own widths. The card's height follows from the layout and from what it shows.",
-    layout_normal: "Normal, the sun beside labelled figures",
-    layout_compact: "Compact, a small sun on one row",
-    layout_upright: "Upright, the sun above the figures",
-    border_colour: "Outline colour",
-    language: "Language",
-    language_helper: "Home Assistant's language when left empty.",
+    layout_helper: "Each layout sets its own least and greatest width. The card's height follows from what it is set to show.",
+    layout_normal: "Normal",
+    layout_compact: "Compact",
+    layout_upright: "Upright",
+    border_colour: "Colour of the sun's outline",
     interactions: "Interactions",
     tap_action: "Tap",
     hold_action: "Hold",
     double_tap_action: "Double tap",
     display: "Display",
-    animate_sun: "Sun animation",
-    animate_sun_helper: "The lit rays glow while the sun is up.",
-    show_level: "Level",
-    show_level_helper: "Bars beside the index and the level's name under it, from low to extreme.",
+    animate_sun: "Animate the sun",
+    animate_sun_helper: "The sun's rays glow while the sun is up.",
+    show_level: "UV level",
+    show_level_helper: "Small bars beside the index and the UV level as text, from low to extreme.",
     show_advice: "Protection advice",
-    show_advice_helper: "Whether protection is needed, and of what kind.",
-    show_yesterday: "Yesterday's peak",
-    show_week: "Peak of the last 7 days",
-    show_month: "Peak of the last 30 days",
+    show_peaks: "Peaks of recent days",
+    show_peaks_helper: "The highest index of yesterday and of the last 7 and 30 days.",
     charts: "Charts",
-    show_daily_chart: "Daily peak bars",
-    daily_chart_days: "Days in the bars",
-    daily_chart_rows: "Rows for the bars",
+    show_daily_chart: "Peak chart",
+    daily_chart_days: "Days shown in the peak chart",
+    daily_chart_rows: "Height of the peak chart",
     show_hourly_chart: "Index chart",
-    hourly_chart_hours: "Hours in the index chart",
-    hourly_chart_hours_helper: "Up to 168, a week. The recorder keeps the history for ten days by default.",
-    hourly_chart_rows: "Rows for the index chart",
-    hourly_chart_rows_helper: "A chart's height in the rows of a sections view. Half a row is for the compact and upright layouts."
+    hourly_chart_hours: "Hours shown in the index chart",
+    hourly_chart_hours_helper: "Up to 168 hours, a week.",
+    hourly_chart_rows: "Height of the index chart"
   }
 };
 
@@ -1159,15 +1154,15 @@ var en_default = {
 var fi_default = {
   common: {
     name: "Kompakti UV-indeksi",
-    description: "UV-indeksi aurinkona, jossa on s\xE4de jokaista indeksin askelta kohden, sek\xE4 sen taso ja p\xE4iv\xE4n huippu",
-    invalid_configuration: "Valitse kortille UV-indeksin sensori",
+    description: "UV-indeksin tasoilmaisin, viime p\xE4ivien huiput, sek\xE4 historiakuvaajat.",
+    invalid_configuration: "Valitse kortille UV-indeksin anturi",
     invalid_hourly_chart_hours: "Indeksikaavion tuntim\xE4\xE4r\xE4n on oltava luku",
-    invalid_daily_chart_days: "Pylv\xE4iden p\xE4ivien m\xE4\xE4r\xE4n on oltava luku",
+    invalid_daily_chart_days: "Huippukaavion p\xE4ivien m\xE4\xE4r\xE4n on oltava luku",
     invalid_layout: "Asettelun on oltava normal, compact tai upright",
     invalid_chart_rows: "Kaavion rivien on oltava 0,5, 1, 2 tai 3",
-    invalid_chart_height: "Kaavion korkeuden on oltava nollaa suurempi pikselim\xE4\xE4r\xE4",
-    no_entity: "Sensoria ei l\xF6ydy:",
-    no_sensor: "Ei viel\xE4 UV-indeksin sensoria. Valitse sensori kortin asetuksista.",
+    invalid_chart_height: "Kaavion korkeuden on oltava nollaa suurempi luku",
+    no_entity: "Anturia ei l\xF6ydy:",
+    no_sensor: "UV-indeksin anturia ei ole asetettu. Valitse anturi kortin asetuksista.",
     index: "UV-indeksi",
     peak: "Huippu t\xE4n\xE4\xE4n",
     peak_short: "Huippu",
@@ -1195,39 +1190,34 @@ var fi_default = {
     avoid: "V\xE4lt\xE4 keskip\xE4iv\xE4n aurinkoa."
   },
   editor: {
-    entity: "UV-indeksin sensori",
+    entity: "UV-indeksin anturi",
     entity_helper: "UV-indeksi juuri nyt.",
     layout: "Asettelu",
-    layout_helper: "Jokainen asettelu m\xE4\xE4r\xE4\xE4 omat minimi- ja maksimileveytens\xE4. Kortin korkeus m\xE4\xE4r\xE4ytyy sille valitun sis\xE4ll\xF6n perusteella.",
-    layout_normal: "Normaali, aurinko ja selitteelliset luvut vierekk\xE4in",
-    layout_compact: "Tiivis, pieni aurinko yhdell\xE4 rivill\xE4",
-    layout_upright: "Pysty, aurinko lukujen yl\xE4puolella",
-    border_colour: "Reunan v\xE4ri",
-    language: "Kieli",
-    language_helper: "Tyhj\xE4n\xE4 Home Assistantin kieli.",
+    layout_helper: "Jokainen asettelu m\xE4\xE4r\xE4\xE4 oman minimi- ja maksimileveytens\xE4. Kortin korkeus m\xE4\xE4r\xE4ytyy sille valitun sis\xE4ll\xF6n perusteella.",
+    layout_normal: "Normaali",
+    layout_compact: "Tiivis",
+    layout_upright: "Pysty",
+    border_colour: "Auringon siluetin v\xE4ri",
     interactions: "Toiminnot",
     tap_action: "Napautus",
     hold_action: "Pitk\xE4 painallus",
     double_tap_action: "Kaksoisnapautus",
     display: "N\xE4kym\xE4",
-    animate_sun: "Aurinkoanimaatio",
-    animate_sun_helper: "Palavat s\xE4teet hehkuvat, kun aurinko on ylh\xE4\xE4ll\xE4.",
-    show_level: "Taso",
-    show_level_helper: "Palkit indeksin vieress\xE4 ja tason nimi sen alla, heikosta \xE4\xE4rimm\xE4iseen.",
+    animate_sun: "Animoi aurinko",
+    animate_sun_helper: "Auringon s\xE4teet hehkuvat, kun aurinko on ylh\xE4\xE4ll\xE4.",
+    show_level: "UV-taso",
+    show_level_helper: "Pienet palkit indeksin vieress\xE4 ja UV-taso tekstimuodossa, heikosta \xE4\xE4rimm\xE4iseen.",
     show_advice: "Suojautumisohje",
-    show_advice_helper: "Tarvitaanko suojausta.",
-    show_yesterday: "Eilinen huippu",
-    show_week: "Viimeisten 7 p\xE4iv\xE4n huippu",
-    show_month: "Viimeisten 30 p\xE4iv\xE4n huippu",
+    show_peaks: "Viime p\xE4ivien huiput",
+    show_peaks_helper: "Eilisen sek\xE4 viimeisten 7 ja 30 p\xE4iv\xE4n korkein indeksi.",
     charts: "Kaaviot",
-    show_daily_chart: "P\xE4iv\xE4n huiput pylv\xE4in\xE4",
-    daily_chart_days: "P\xE4ivi\xE4 pylv\xE4iss\xE4",
-    daily_chart_rows: "Pylv\xE4iden rivit",
+    show_daily_chart: "Huippukaavio",
+    daily_chart_days: "N\xE4ytett\xE4v\xE4t p\xE4iv\xE4t huippukaaviossa",
+    daily_chart_rows: "Huippukaavion korkeus",
     show_hourly_chart: "Indeksikaavio",
-    hourly_chart_hours: "Tunteja indeksikaaviossa",
-    hourly_chart_hours_helper: "Enint\xE4\xE4n 168 eli viikko. Tallennin s\xE4ilytt\xE4\xE4 historiaa oletuksena kymmenen p\xE4iv\xE4\xE4.",
-    hourly_chart_rows: "Indeksikaavion rivit",
-    hourly_chart_rows_helper: "Kaavion korkeus osion\xE4kym\xE4n rivein\xE4. Puoli rivi\xE4 on tiiviille ja pystylle asettelulle."
+    hourly_chart_hours: "N\xE4ytett\xE4v\xE4t tunnit indeksikaaviossa",
+    hourly_chart_hours_helper: "Enint\xE4\xE4n 168 tuntia, eli viikko.",
+    hourly_chart_rows: "Indeksikaavion korkeus"
   }
 };
 
@@ -1269,8 +1259,6 @@ var fr_default = {
     entity: "Capteur d'indice UV",
     entity_helper: "L'indice UV actuel.",
     border_colour: "Couleur du contour",
-    language: "Langue",
-    language_helper: "Langue de Home Assistant si laiss\xE9 vide.",
     interactions: "Interactions",
     tap_action: "Appui simple",
     hold_action: "Appui long",
@@ -1281,10 +1269,6 @@ var fr_default = {
     show_level: "Niveau",
     show_level_helper: "Barres \xE0 c\xF4t\xE9 de l'indice et nom du niveau en dessous, de faible \xE0 extr\xEAme.",
     show_advice: "Conseils de protection",
-    show_advice_helper: "Comment se prot\xE9ger, \xE0 partir d'un indice de 3.",
-    show_yesterday: "Pic d'hier",
-    show_week: "Pic des 7 derniers jours",
-    show_month: "Pic des 30 derniers jours",
     charts: "Graphiques",
     show_daily_chart: "Barres des pics quotidiens",
     daily_chart_days: "Nombre de jours des barres",
@@ -1351,9 +1335,7 @@ var DEFAULTS = {
   animate_sun: true,
   show_level: true,
   show_advice: true,
-  show_yesterday: false,
-  show_week: false,
-  show_month: false,
+  show_peaks: false,
   show_daily_chart: false,
   daily_chart_days: 14,
   daily_chart_rows: 1,
@@ -1397,21 +1379,14 @@ function option(config, key) {
 }
 
 // src/editor.ts
-var OPTIONAL = ["border_colour", "language", "daily_chart_days", "hourly_chart_hours"];
-function languageName(code, viewer) {
-  try {
-    const name = new Intl.DisplayNames([viewer], { type: "language" }).of(code);
-    return name ? name.charAt(0).toUpperCase() + name.slice(1) : code;
-  } catch {
-    return code;
-  }
-}
+var OPTIONAL = ["border_colour", "daily_chart_days", "hourly_chart_hours"];
 var ROWS = ["daily_chart_rows", "hourly_chart_rows"];
 function schema(viewer, data) {
   const toggle = (name) => ({ name, selector: { boolean: {} } });
   const number = new Intl.NumberFormat(viewer);
   const rows = (name) => ({
     name,
+    required: true,
     selector: {
       select: {
         mode: "dropdown",
@@ -1426,6 +1401,7 @@ function schema(viewer, data) {
     { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
     {
       name: "layout",
+      required: true,
       selector: {
         select: {
           mode: "dropdown",
@@ -1434,58 +1410,36 @@ function schema(viewer, data) {
       }
     },
     {
-      name: "language",
-      selector: {
-        select: {
-          mode: "dropdown",
-          options: LANGUAGE_CODES.map((code) => ({ value: code, label: languageName(code, viewer) }))
-        }
-      }
-    },
-    {
       type: "expandable",
       name: "display",
       flatten: true,
       schema: [
-        {
-          type: "grid",
-          name: "",
-          schema: [
-            toggle("animate_sun"),
-            toggle("show_level"),
-            toggle("show_advice"),
-            toggle("show_yesterday"),
-            toggle("show_week"),
-            toggle("show_month")
-          ]
-        },
+        toggle("animate_sun"),
+        toggle("show_level"),
+        toggle("show_advice"),
+        toggle("show_peaks"),
         { name: "border_colour", selector: { text: {} } }
       ]
     },
+    // Each chart's own settings come right under its toggle, and only while the chart is shown.
     {
       type: "expandable",
       name: "charts",
       flatten: true,
       schema: [
-        {
-          type: "grid",
-          name: "",
-          schema: [
-            toggle("show_daily_chart"),
-            toggle("show_hourly_chart"),
-            ...data.show_daily_chart ? [
-              { name: "daily_chart_days", selector: { number: { min: 2, max: 60, step: 1, mode: "box" } } },
-              rows("daily_chart_rows")
-            ] : [],
-            ...data.show_hourly_chart ? [
-              {
-                name: "hourly_chart_hours",
-                selector: { number: { min: 1, max: MAX_HOURLY_CHART_HOURS, step: 1, mode: "box" } }
-              },
-              rows("hourly_chart_rows")
-            ] : []
-          ]
-        }
+        toggle("show_daily_chart"),
+        ...data.show_daily_chart ? [
+          { name: "daily_chart_days", selector: { number: { min: 2, max: 60, step: 1, mode: "box" } } },
+          rows("daily_chart_rows")
+        ] : [],
+        toggle("show_hourly_chart"),
+        ...data.show_hourly_chart ? [
+          {
+            name: "hourly_chart_hours",
+            selector: { number: { min: 1, max: MAX_HOURLY_CHART_HOURS, step: 1, mode: "box" } }
+          },
+          rows("hourly_chart_rows")
+        ] : []
       ]
     },
     {
@@ -1569,7 +1523,6 @@ var CompactUvIndexCardEditor = class extends i4 {
     const helper = translate(this.language(), key);
     return helper === key ? void 0 : helper;
   }
-  /** The editor speaks the viewer's language, not the one chosen for the card. */
   language() {
     return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();
   }
@@ -1862,12 +1815,7 @@ var CompactUvIndexCard = class extends i4 {
     if (!config) {
       return 0;
     }
-    const needs = [
-      option(config, "show_daily_chart") ? this.chartDays() : 0,
-      option(config, "show_month") ? LOOKBACK_DAYS : 0,
-      option(config, "show_week") ? WEEK_DAYS : 0,
-      option(config, "show_yesterday") ? 2 : 0
-    ];
+    const needs = [option(config, "show_daily_chart") ? this.chartDays() : 0, option(config, "show_peaks") ? LOOKBACK_DAYS : 0];
     return Math.max(...needs);
   }
   chartDays() {
@@ -1878,7 +1826,7 @@ var CompactUvIndexCard = class extends i4 {
   }
   showsPeaks() {
     const config = this.config;
-    return !!config && (option(config, "show_yesterday") || option(config, "show_week") || option(config, "show_month"));
+    return !!config && option(config, "show_peaks");
   }
   /** A chart's height as the options give it. Half a row is a whole one in the normal layout. */
   chartSize(chart) {
@@ -2027,16 +1975,11 @@ var CompactUvIndexCard = class extends i4 {
     if (!config || !this.showsPeaks()) {
       return A;
     }
-    const wanted = [];
-    if (option(config, "show_yesterday")) {
-      wanted.push(["yesterday", days && days.length >= 2 ? days[days.length - 2].peak : null]);
-    }
-    if (option(config, "show_week")) {
-      wanted.push(["week", days ? peakOf(days, WEEK_DAYS) : null]);
-    }
-    if (option(config, "show_month")) {
-      wanted.push(["month", days ? peakOf(days, LOOKBACK_DAYS) : null]);
-    }
+    const wanted = [
+      ["yesterday", days && days.length >= 2 ? days[days.length - 2].peak : null],
+      ["week", days ? peakOf(days, WEEK_DAYS) : null],
+      ["month", days ? peakOf(days, LOOKBACK_DAYS) : null]
+    ];
     const short = layoutOf(config) === "normal" ? "" : "_short";
     return b2`<div class="peaks">
             ${wanted.map(
@@ -2156,7 +2099,7 @@ var CompactUvIndexCard = class extends i4 {
     return Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, value), translate(this.language(), key));
   }
   language() {
-    return this.config?.language || this.hass?.locale?.language || this.hass?.language || browserLanguage();
+    return this.hass?.locale?.language || this.hass?.language || browserLanguage();
   }
   static get styles() {
     return i`
