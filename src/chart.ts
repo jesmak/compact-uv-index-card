@@ -1,7 +1,7 @@
 /**
  * A small chart under the sun: each day's highest index as bars, or the index over the last hours as a line,
- * both in the colours of their levels. Pointing at it, or touching it, shows a bubble with the value there.
- * Touching a chart doesn't open the card's action, so it can be read on a phone.
+ * both in the colours of their levels. It is as high as the card makes it. Pointing at it, or touching it, shows a
+ * bubble with the value there. Touching a chart doesn't open the card's action, so it can be read on a phone.
  */
 import { LitElement, css, html, nothing, svg } from "lit";
 import type { CSSResultGroup, TemplateResult } from "lit";
@@ -20,13 +20,13 @@ const WIDTH = 100;
 const HEIGHT = 32;
 /** Room above the highest value, so a peak doesn't touch the top. */
 const TOP = 2;
-/** The plot's height in pixels, as in the styles below. */
-const PLOT_HEIGHT = 24;
+/** The plot's height in pixels until it has been measured. */
+const PLOT_HEIGHT = 44;
 /** The WHO's steps, which get marker lines as many as fit, the lowest first as it matters most. */
 export const MARKS = [3, 6, 8, 11];
 /** The least room in pixels between two marker lines, and between the lowest and the baseline, so their values fit. */
-const MARK_GAP = 10;
-const BASELINE_GAP = 5;
+const MARK_GAP = 16;
+const BASELINE_GAP = 9;
 
 @customElement("compact-uv-index-chart")
 export class CompactUvIndexChart extends LitElement {
@@ -38,35 +38,46 @@ export class CompactUvIndexChart extends LitElement {
     /** The least the chart's top stands for, so a dull day draws low rather than filling the chart. */
     @property({ type: Number }) public floor = 1;
     @property() public heading = "";
-    /** A shorter heading for a chart too narrow for the long one. */
-    @property() public brief = "";
+    /** Puts the heading under the plot, for a plot too narrow to have it inside. */
+    @property({ type: Boolean }) public caption = false;
     /** The language the marker lines' values are written in. */
     @property() public language = "en";
     @state() private active?: number;
+    /** The plot's height in pixels, which decides how many marker lines fit. */
+    @state() private plotHeight = PLOT_HEIGHT;
+
+    private readonly resizer =
+        typeof ResizeObserver === "undefined"
+            ? undefined
+            : new ResizeObserver(([entry]) => {
+                  const height = Math.round(entry.contentRect.height);
+                  if (height > 0 && height !== this.plotHeight) {
+                      this.plotHeight = height;
+                  }
+              });
+
+    public disconnectedCallback(): void {
+        super.disconnectedCallback();
+        this.resizer?.disconnect();
+    }
+
+    protected firstUpdated(): void {
+        const plot = this.renderRoot.querySelector(".plot");
+        if (plot) {
+            this.resizer?.observe(plot);
+        }
+    }
 
     protected render(): TemplateResult {
         const values = this.items.map((item) => item.value ?? 0);
         const top = Math.max(this.floor, ...values);
         const active = this.active === undefined ? undefined : this.items[this.active];
         const x = active === undefined ? 0 : this.xOf(this.active ?? 0);
-        const steps = stepsShown(top);
+        const steps = stepsShown(top, this.plotHeight);
         const number = new Intl.NumberFormat(this.language);
         const y = (value: number) => HEIGHT - heightOf(value, top);
         return html`
-            <div class="frame">
-                ${
-                    steps.length === 0
-                        ? nothing
-                        : html`<div class="axis">
-                              ${steps.map((step) => html`<span class="sizer">${number.format(step)}</span>`)}
-                              ${steps.map(
-                                  (step) =>
-                                      html`<span class="value" style="top: ${(y(lineOf(step)) / HEIGHT) * 100}%"
-                                          >${number.format(step)}</span
-                                      >`,
-                              )}
-                          </div>`
-                }
+            <div class="frame ${this.kind}">
                 <div
                     class="plot"
                     @pointermove=${this.point}
@@ -77,24 +88,29 @@ export class CompactUvIndexChart extends LitElement {
                     @pointerleave=${() => (this.active = undefined)}
                     @click=${(event: Event) => event.stopPropagation()}
                 >
-                    <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="none" aria-hidden="true">
-                        ${steps.map((step) => svg`<line class="mark" x1="0" x2=${WIDTH} y1=${y(lineOf(step))} y2=${y(lineOf(step))}></line>`)}
-                        <line class="baseline" x1="0" x2=${WIDTH} y1=${HEIGHT} y2=${HEIGHT}></line>
-                        ${this.kind === "bars" ? this.bars(top) : this.line(top)}
-                        ${
-                            active === undefined || this.kind === "bars"
-                                ? nothing
-                                : svg`<line class="cursor" x1=${x} x2=${x} y1="0" y2=${HEIGHT}></line>`
-                        }
-                    </svg>
-                    ${
-                        active === undefined
-                            ? nothing
-                            : html`<div class="bubble" style="left: ${x}%; transform: translateX(-${x}%)">${active.label}</div>`
-                    }
+                    <div class="area">
+                        <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="none" aria-hidden="true">
+                            ${this.kind === "bars" ? this.bars(top) : this.line(top)}
+                            ${
+                                active === undefined || this.kind === "bars"
+                                    ? nothing
+                                    : svg`<line class="cursor" x1=${x} x2=${x} y1="0" y2=${HEIGHT}></line>`
+                            }
+                        </svg>
+                    </div>
+                    ${steps.map((step) => html`<i class="mark" style="--at: ${(y(lineOf(step)) / HEIGHT) * 100}%"></i>`)}
+                    ${steps.map((step) => html`<span class="value" style="--at: ${(y(lineOf(step)) / HEIGHT) * 100}%">${number.format(step)}</span>`)}
+                    ${this.caption || !this.heading ? nothing : html`<span class="legend">${this.heading}</span>`}
                 </div>
+                ${
+                    active === undefined
+                        ? nothing
+                        : html`<div class="tips">
+                              <div class="bubble" style="left: ${x}%; transform: translateX(-${x}%)">${active.label}</div>
+                          </div>`
+                }
             </div>
-            <div class="heading"><span class="long">${this.heading}</span><span class="brief">${this.brief || this.heading}</span></div>
+            ${this.caption ? html`<div class="caption">${this.heading}</div>` : nothing}
         `;
     }
 
@@ -136,8 +152,8 @@ export class CompactUvIndexChart extends LitElement {
 
     /** The item under the pointer: the bar in its slot, or the latest reading at that moment of the line. */
     private point(event: PointerEvent): void {
-        const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-        if (box.width <= 0 || this.items.length === 0) {
+        const box = this.renderRoot.querySelector(".area")?.getBoundingClientRect();
+        if (!box || box.width <= 0 || this.items.length === 0) {
             return;
         }
         const share = Math.min(Math.max((event.clientX - box.left) / box.width, 0), 0.9999);
@@ -147,67 +163,98 @@ export class CompactUvIndexChart extends LitElement {
     static get styles(): CSSResultGroup {
         return css`
             :host {
-                display: block;
-                container: chart / inline-size;
+                display: flex;
+                flex-direction: column;
+                min-height: 0;
+                --tint: var(--secondary-text-color);
+                --ground: var(--card-background-color, var(--ha-card-background, #fff));
             }
-            .heading {
-                font-size: 11px;
-                line-height: 14px;
-                color: var(--secondary-text-color);
-                overflow: hidden;
-                white-space: nowrap;
-                text-overflow: ellipsis;
-            }
-            .brief {
-                display: none;
-            }
-            /* A chart reads left to right in any language, as its time does, so its axis stays on the left of the plot. */
+            /* A chart reads left to right in any language, as its time does. */
             .frame {
                 direction: ltr;
-                display: flex;
-                align-items: flex-start;
-                margin-bottom: 2px;
+                position: relative;
+                flex: 1 1 0;
+                min-height: 0;
             }
             .plot {
-                position: relative;
-                flex: 1;
-                min-width: 0;
-                height: 24px;
+                position: absolute;
+                inset: 0;
+                box-sizing: border-box;
+                border: 1px solid color-mix(in srgb, var(--tint) 22%, transparent);
+                border-radius: 7px;
+                background: color-mix(in srgb, var(--tint) 6%, transparent);
+                overflow: hidden;
+            }
+            .area,
+            .tips {
+                position: absolute;
+                inset: 0;
+            }
+            /* The bars at the plot's sides keep a few pixels from its edge. */
+            .bars .area,
+            .bars .tips {
+                inset: 0 4px;
+            }
+            .area {
                 touch-action: pan-y;
             }
-            .axis {
-                position: relative;
-                height: 24px;
-                margin-right: 4px;
-                font-size: 9px;
-                line-height: 9px;
-                color: var(--secondary-text-color);
-                font-variant-numeric: tabular-nums;
-            }
-            /* The values, unseen and on no line, give the axis the width of the widest. */
-            .sizer {
-                display: block;
-                height: 0;
-                overflow: hidden;
-                visibility: hidden;
-            }
-            .value {
-                position: absolute;
-                right: 0;
-                transform: translateY(-50%);
-                white-space: nowrap;
-            }
-            .mark {
-                stroke: var(--divider-color, rgba(127, 127, 127, 0.3));
-                stroke-width: 1px;
-                stroke-dasharray: 2 3;
-                vector-effect: non-scaling-stroke;
+            .tips {
+                pointer-events: none;
             }
             svg {
                 display: block;
                 width: 100%;
                 height: 100%;
-                overflow: visible;
+            }
+            .mark {
+                position: absolute;
+                top: var(--at);
+                left: 0;
+                right: 0;
+                border-top: 1px solid color-mix(in srgb, var(--tint) 12%, transparent);
+                pointer-events: none;
+            }
+            /* The values and the heading lie over the bars and the line, on the card's own colour so they stay readable. */
+            .value,
+            .legend {
+                position: absolute;
+                border-radius: 3px;
+                background: color-mix(in srgb, var(--ground) 85%, transparent);
+                color: var(--secondary-text-color);
+                white-space: nowrap;
+                pointer-events: none;
+            }
+            /* On its line, but never over the plot's edge. */
+            .value {
+                top: clamp(8px, var(--at), calc(100% - 8px));
+                left: 3px;
+                transform: translateY(-50%);
+                padding: 0 4px;
+                font-size: 10.5px;
+                line-height: 15px;
+                font-variant-numeric: tabular-nums;
+            }
+            .legend {
+                top: 3px;
+                right: 3px;
+                max-width: calc(100% - 6px);
+                box-sizing: border-box;
+                padding: 0 6px;
+                font-size: 11px;
+                line-height: 18px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .caption {
+                flex: none;
+                padding-top: 2px;
+                font-size: 10.5px;
+                line-height: 14px;
+                color: var(--secondary-text-color);
+                text-align: center;
+                overflow: hidden;
+                white-space: nowrap;
+                text-overflow: ellipsis;
             }
             .bar {
                 opacity: 0.8;
@@ -222,11 +269,6 @@ export class CompactUvIndexChart extends LitElement {
                 stroke-linejoin: round;
                 vector-effect: non-scaling-stroke;
             }
-            .baseline {
-                stroke: var(--divider-color, rgba(127, 127, 127, 0.3));
-                stroke-width: 1px;
-                vector-effect: non-scaling-stroke;
-            }
             .cursor {
                 stroke: var(--secondary-text-color);
                 stroke-width: 1px;
@@ -235,34 +277,16 @@ export class CompactUvIndexChart extends LitElement {
             .bubble {
                 position: absolute;
                 bottom: calc(100% + 4px);
-                padding: 2px 6px;
-                border-radius: 6px;
-                background: var(--primary-text-color);
-                color: var(--card-background-color, var(--ha-card-background, #fff));
+                padding: 6px 8px;
+                border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
+                border-radius: 8px;
+                background: var(--ground);
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+                color: var(--primary-text-color);
                 font-size: 11px;
-                line-height: 16px;
+                line-height: 15px;
                 white-space: nowrap;
-                pointer-events: none;
                 z-index: 1;
-            }
-
-            /* The narrow overrides come last, so that they win over the rules above. */
-
-            /*
-             * In the narrowest cards, three or four columns of a section: the short heading, a little smaller, which
-             * takes two lines when it doesn't fit on one rather than lose its period.
-             */
-            @container chart (max-width: 130px) {
-                .heading {
-                    font-size: 10px;
-                    white-space: normal;
-                }
-                .long {
-                    display: none;
-                }
-                .brief {
-                    display: inline;
-                }
             }
         `;
     }
@@ -278,9 +302,9 @@ export function lineOf(step: number): number {
     return step - 0.5;
 }
 
-/** The WHO's steps whose lines a chart with this top has room for. */
-export function stepsShown(top: number): number[] {
-    const lines = marksUnder(top, MARKS.map(lineOf));
+/** The WHO's steps whose lines a chart with this top has room for, when its plot is that many pixels high. */
+export function stepsShown(top: number, plotHeight = PLOT_HEIGHT): number[] {
+    const lines = marksUnder(top, MARKS.map(lineOf), plotHeight);
     return MARKS.filter((step) => lines.includes(lineOf(step)));
 }
 
@@ -288,8 +312,8 @@ export function stepsShown(top: number): number[] {
  * The values to draw marker lines at, lowest first: the candidates, taken in order of preference, that the chart
  * reaches, leaving out any too close to the baseline or to a line already kept for their values to fit.
  */
-function marksUnder(top: number, candidates: number[]): number[] {
-    const pixels = (value: number) => heightOf(value, top) * (PLOT_HEIGHT / HEIGHT);
+function marksUnder(top: number, candidates: number[], plotHeight: number): number[] {
+    const pixels = (value: number) => heightOf(value, top) * (plotHeight / HEIGHT);
     const marks: number[] = [];
     for (const value of candidates) {
         const clear = marks.every((mark) => Math.abs(pixels(value) - pixels(mark)) >= MARK_GAP);

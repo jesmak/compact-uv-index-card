@@ -34,10 +34,17 @@ export function colourOf(level: Level): string {
     return `var(--uv-index-${level.replace("_", "-")}-color, ${COLOURS[level]})`;
 }
 
-/** The WHO's advice: protect yourself from 3 on, and avoid the midday sun from 8 on. Below 3 none is needed. */
-export function adviceOf(level: Level | null): "protect" | "avoid" | null {
+export type Advice = "none" | "protect" | "avoid";
+
+export const ADVICE: Advice[] = ["none", "protect", "avoid"];
+
+/** The WHO's advice: none is needed below 3, protect yourself from 3 on, and avoid the midday sun from 8 on. */
+export function adviceOf(level: Level | null): Advice | null {
+    if (level === null) {
+        return null;
+    }
     if (level === "very_high" || level === "extreme") {
         return "avoid";
     }
-    return level === "moderate" || level === "high" ? "protect" : null;
+    return level === "low" ? "none" : "protect";
 }

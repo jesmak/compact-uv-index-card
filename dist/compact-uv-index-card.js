@@ -1,4 +1,4 @@
-/*! compact-uv-index-card 1.1.3 | MIT License */
+/*! compact-uv-index-card 2.0.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __decorateClass = (decorators, target, key, kind) => {
@@ -668,10 +668,10 @@ var GestureDetector = class {
 var WIDTH = 100;
 var HEIGHT = 32;
 var TOP = 2;
-var PLOT_HEIGHT = 24;
+var PLOT_HEIGHT = 44;
 var MARKS = [3, 6, 8, 11];
-var MARK_GAP = 10;
-var BASELINE_GAP = 5;
+var MARK_GAP = 16;
+var BASELINE_GAP = 9;
 var CompactUvIndexChart = class extends i4 {
   constructor() {
     super(...arguments);
@@ -681,27 +681,36 @@ var CompactUvIndexChart = class extends i4 {
     this.end = 0;
     this.floor = 1;
     this.heading = "";
-    this.brief = "";
+    this.caption = false;
     this.language = "en";
+    this.plotHeight = PLOT_HEIGHT;
+    this.resizer = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(([entry]) => {
+      const height = Math.round(entry.contentRect.height);
+      if (height > 0 && height !== this.plotHeight) {
+        this.plotHeight = height;
+      }
+    });
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this.resizer?.disconnect();
+  }
+  firstUpdated() {
+    const plot = this.renderRoot.querySelector(".plot");
+    if (plot) {
+      this.resizer?.observe(plot);
+    }
   }
   render() {
     const values = this.items.map((item) => item.value ?? 0);
     const top = Math.max(this.floor, ...values);
     const active = this.active === void 0 ? void 0 : this.items[this.active];
     const x2 = active === void 0 ? 0 : this.xOf(this.active ?? 0);
-    const steps = stepsShown(top);
+    const steps = stepsShown(top, this.plotHeight);
     const number = new Intl.NumberFormat(this.language);
     const y3 = (value) => HEIGHT - heightOf(value, top);
     return b2`
-            <div class="frame">
-                ${steps.length === 0 ? A : b2`<div class="axis">
-                              ${steps.map((step) => b2`<span class="sizer">${number.format(step)}</span>`)}
-                              ${steps.map(
-      (step) => b2`<span class="value" style="top: ${y3(lineOf(step)) / HEIGHT * 100}%"
-                                          >${number.format(step)}</span
-                                      >`
-    )}
-                          </div>`}
+            <div class="frame ${this.kind}">
                 <div
                     class="plot"
                     @pointermove=${this.point}
@@ -712,16 +721,21 @@ var CompactUvIndexChart = class extends i4 {
                     @pointerleave=${() => this.active = void 0}
                     @click=${(event) => event.stopPropagation()}
                 >
-                    <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="none" aria-hidden="true">
-                        ${steps.map((step) => w`<line class="mark" x1="0" x2=${WIDTH} y1=${y3(lineOf(step))} y2=${y3(lineOf(step))}></line>`)}
-                        <line class="baseline" x1="0" x2=${WIDTH} y1=${HEIGHT} y2=${HEIGHT}></line>
-                        ${this.kind === "bars" ? this.bars(top) : this.line(top)}
-                        ${active === void 0 || this.kind === "bars" ? A : w`<line class="cursor" x1=${x2} x2=${x2} y1="0" y2=${HEIGHT}></line>`}
-                    </svg>
-                    ${active === void 0 ? A : b2`<div class="bubble" style="left: ${x2}%; transform: translateX(-${x2}%)">${active.label}</div>`}
+                    <div class="area">
+                        <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="none" aria-hidden="true">
+                            ${this.kind === "bars" ? this.bars(top) : this.line(top)}
+                            ${active === void 0 || this.kind === "bars" ? A : w`<line class="cursor" x1=${x2} x2=${x2} y1="0" y2=${HEIGHT}></line>`}
+                        </svg>
+                    </div>
+                    ${steps.map((step) => b2`<i class="mark" style="--at: ${y3(lineOf(step)) / HEIGHT * 100}%"></i>`)}
+                    ${steps.map((step) => b2`<span class="value" style="--at: ${y3(lineOf(step)) / HEIGHT * 100}%">${number.format(step)}</span>`)}
+                    ${this.caption || !this.heading ? A : b2`<span class="legend">${this.heading}</span>`}
                 </div>
+                ${active === void 0 ? A : b2`<div class="tips">
+                              <div class="bubble" style="left: ${x2}%; transform: translateX(-${x2}%)">${active.label}</div>
+                          </div>`}
             </div>
-            <div class="heading"><span class="long">${this.heading}</span><span class="brief">${this.brief || this.heading}</span></div>
+            ${this.caption ? b2`<div class="caption">${this.heading}</div>` : A}
         `;
   }
   bars(top) {
@@ -757,8 +771,8 @@ var CompactUvIndexChart = class extends i4 {
   }
   /** The item under the pointer: the bar in its slot, or the latest reading at that moment of the line. */
   point(event) {
-    const box = event.currentTarget.getBoundingClientRect();
-    if (box.width <= 0 || this.items.length === 0) {
+    const box = this.renderRoot.querySelector(".area")?.getBoundingClientRect();
+    if (!box || box.width <= 0 || this.items.length === 0) {
       return;
     }
     const share = Math.min(Math.max((event.clientX - box.left) / box.width, 0), 0.9999);
@@ -767,67 +781,98 @@ var CompactUvIndexChart = class extends i4 {
   static get styles() {
     return i`
             :host {
-                display: block;
-                container: chart / inline-size;
+                display: flex;
+                flex-direction: column;
+                min-height: 0;
+                --tint: var(--secondary-text-color);
+                --ground: var(--card-background-color, var(--ha-card-background, #fff));
             }
-            .heading {
-                font-size: 11px;
-                line-height: 14px;
-                color: var(--secondary-text-color);
-                overflow: hidden;
-                white-space: nowrap;
-                text-overflow: ellipsis;
-            }
-            .brief {
-                display: none;
-            }
-            /* A chart reads left to right in any language, as its time does, so its axis stays on the left of the plot. */
+            /* A chart reads left to right in any language, as its time does. */
             .frame {
                 direction: ltr;
-                display: flex;
-                align-items: flex-start;
-                margin-bottom: 2px;
+                position: relative;
+                flex: 1 1 0;
+                min-height: 0;
             }
             .plot {
-                position: relative;
-                flex: 1;
-                min-width: 0;
-                height: 24px;
+                position: absolute;
+                inset: 0;
+                box-sizing: border-box;
+                border: 1px solid color-mix(in srgb, var(--tint) 22%, transparent);
+                border-radius: 7px;
+                background: color-mix(in srgb, var(--tint) 6%, transparent);
+                overflow: hidden;
+            }
+            .area,
+            .tips {
+                position: absolute;
+                inset: 0;
+            }
+            /* The bars at the plot's sides keep a few pixels from its edge. */
+            .bars .area,
+            .bars .tips {
+                inset: 0 4px;
+            }
+            .area {
                 touch-action: pan-y;
             }
-            .axis {
-                position: relative;
-                height: 24px;
-                margin-right: 4px;
-                font-size: 9px;
-                line-height: 9px;
-                color: var(--secondary-text-color);
-                font-variant-numeric: tabular-nums;
-            }
-            /* The values, unseen and on no line, give the axis the width of the widest. */
-            .sizer {
-                display: block;
-                height: 0;
-                overflow: hidden;
-                visibility: hidden;
-            }
-            .value {
-                position: absolute;
-                right: 0;
-                transform: translateY(-50%);
-                white-space: nowrap;
-            }
-            .mark {
-                stroke: var(--divider-color, rgba(127, 127, 127, 0.3));
-                stroke-width: 1px;
-                stroke-dasharray: 2 3;
-                vector-effect: non-scaling-stroke;
+            .tips {
+                pointer-events: none;
             }
             svg {
                 display: block;
                 width: 100%;
                 height: 100%;
-                overflow: visible;
+            }
+            .mark {
+                position: absolute;
+                top: var(--at);
+                left: 0;
+                right: 0;
+                border-top: 1px solid color-mix(in srgb, var(--tint) 12%, transparent);
+                pointer-events: none;
+            }
+            /* The values and the heading lie over the bars and the line, on the card's own colour so they stay readable. */
+            .value,
+            .legend {
+                position: absolute;
+                border-radius: 3px;
+                background: color-mix(in srgb, var(--ground) 85%, transparent);
+                color: var(--secondary-text-color);
+                white-space: nowrap;
+                pointer-events: none;
+            }
+            /* On its line, but never over the plot's edge. */
+            .value {
+                top: clamp(8px, var(--at), calc(100% - 8px));
+                left: 3px;
+                transform: translateY(-50%);
+                padding: 0 4px;
+                font-size: 10.5px;
+                line-height: 15px;
+                font-variant-numeric: tabular-nums;
+            }
+            .legend {
+                top: 3px;
+                right: 3px;
+                max-width: calc(100% - 6px);
+                box-sizing: border-box;
+                padding: 0 6px;
+                font-size: 11px;
+                line-height: 18px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .caption {
+                flex: none;
+                padding-top: 2px;
+                font-size: 10.5px;
+                line-height: 14px;
+                color: var(--secondary-text-color);
+                text-align: center;
+                overflow: hidden;
+                white-space: nowrap;
+                text-overflow: ellipsis;
             }
             .bar {
                 opacity: 0.8;
@@ -842,11 +887,6 @@ var CompactUvIndexChart = class extends i4 {
                 stroke-linejoin: round;
                 vector-effect: non-scaling-stroke;
             }
-            .baseline {
-                stroke: var(--divider-color, rgba(127, 127, 127, 0.3));
-                stroke-width: 1px;
-                vector-effect: non-scaling-stroke;
-            }
             .cursor {
                 stroke: var(--secondary-text-color);
                 stroke-width: 1px;
@@ -855,34 +895,16 @@ var CompactUvIndexChart = class extends i4 {
             .bubble {
                 position: absolute;
                 bottom: calc(100% + 4px);
-                padding: 2px 6px;
-                border-radius: 6px;
-                background: var(--primary-text-color);
-                color: var(--card-background-color, var(--ha-card-background, #fff));
+                padding: 6px 8px;
+                border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
+                border-radius: 8px;
+                background: var(--ground);
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+                color: var(--primary-text-color);
                 font-size: 11px;
-                line-height: 16px;
+                line-height: 15px;
                 white-space: nowrap;
-                pointer-events: none;
                 z-index: 1;
-            }
-
-            /* The narrow overrides come last, so that they win over the rules above. */
-
-            /*
-             * In the narrowest cards, three or four columns of a section: the short heading, a little smaller, which
-             * takes two lines when it doesn't fit on one rather than lose its period.
-             */
-            @container chart (max-width: 130px) {
-                .heading {
-                    font-size: 10px;
-                    white-space: normal;
-                }
-                .long {
-                    display: none;
-                }
-                .brief {
-                    display: inline;
-                }
             }
         `;
   }
@@ -906,14 +928,17 @@ __decorateClass([
   n4()
 ], CompactUvIndexChart.prototype, "heading", 2);
 __decorateClass([
-  n4()
-], CompactUvIndexChart.prototype, "brief", 2);
+  n4({ type: Boolean })
+], CompactUvIndexChart.prototype, "caption", 2);
 __decorateClass([
   n4()
 ], CompactUvIndexChart.prototype, "language", 2);
 __decorateClass([
   r5()
 ], CompactUvIndexChart.prototype, "active", 2);
+__decorateClass([
+  r5()
+], CompactUvIndexChart.prototype, "plotHeight", 2);
 CompactUvIndexChart = __decorateClass([
   t3("compact-uv-index-chart")
 ], CompactUvIndexChart);
@@ -923,12 +948,12 @@ function heightOf(value, top) {
 function lineOf(step) {
   return step - 0.5;
 }
-function stepsShown(top) {
-  const lines = marksUnder(top, MARKS.map(lineOf));
+function stepsShown(top, plotHeight = PLOT_HEIGHT) {
+  const lines = marksUnder(top, MARKS.map(lineOf), plotHeight);
   return MARKS.filter((step) => lines.includes(lineOf(step)));
 }
-function marksUnder(top, candidates) {
-  const pixels = (value) => heightOf(value, top) * (PLOT_HEIGHT / HEIGHT);
+function marksUnder(top, candidates, plotHeight) {
+  const pixels = (value) => heightOf(value, top) * (plotHeight / HEIGHT);
   const marks = [];
   for (const value of candidates) {
     const clear = marks.every((mark) => Math.abs(pixels(value) - pixels(mark)) >= MARK_GAP);
@@ -953,7 +978,7 @@ function indexAt(kind, items, share, start, end) {
 }
 
 // src/const.ts
-var CARD_VERSION = "1.1.3";
+var CARD_VERSION = "2.0.0";
 
 // src/history.ts
 var HOUR = 36e5;
@@ -1062,10 +1087,12 @@ var en_default = {
     invalid_configuration: "Choose a UV index sensor for the card",
     invalid_hourly_chart_hours: "Hours in the index chart must be a number",
     invalid_daily_chart_days: "Days in the bars must be a number",
+    invalid_layout: "The layout must be normal, compact or upright",
+    invalid_chart_rows: "A chart's rows must be 0.5, 1, 2 or 3",
+    invalid_chart_height: "A chart's height must be a number of pixels above zero",
     no_entity: "Sensor not found:",
     no_sensor: "No UV index sensor yet. Choose one in the card's settings.",
     index: "UV index",
-    index_short: "UV",
     peak: "Today's peak",
     peak_short: "Peak",
     yesterday: "Yesterday",
@@ -1087,12 +1114,18 @@ var en_default = {
     extreme: "Extreme"
   },
   advice: {
-    protect: "Protect yourself around midday. Shade, clothing, a hat and sunscreen.",
-    avoid: "Avoid the midday sun. Seek shade, and wear clothing, a hat and sunscreen."
+    none: "No protection needed.",
+    protect: "Protect yourself around midday.",
+    avoid: "Avoid the midday sun."
   },
   editor: {
     entity: "UV index sensor",
     entity_helper: "The UV index now.",
+    layout: "Layout",
+    layout_helper: "Each layout has its own widths. The card's height follows from the layout and from what it shows.",
+    layout_normal: "Normal, the sun beside labelled figures",
+    layout_compact: "Compact, a small sun on one row",
+    layout_upright: "Upright, the sun above the figures",
     border_colour: "Outline colour",
     language: "Language",
     language_helper: "Home Assistant's language when left empty.",
@@ -1106,16 +1139,19 @@ var en_default = {
     show_level: "Level",
     show_level_helper: "Bars beside the index and the level's name under it, from low to extreme.",
     show_advice: "Protection advice",
-    show_advice_helper: "How to protect yourself, from index 3 up.",
+    show_advice_helper: "Whether protection is needed, and of what kind.",
     show_yesterday: "Yesterday's peak",
     show_week: "Peak of the last 7 days",
     show_month: "Peak of the last 30 days",
     charts: "Charts",
     show_daily_chart: "Daily peak bars",
     daily_chart_days: "Days in the bars",
+    daily_chart_rows: "Rows for the bars",
     show_hourly_chart: "Index chart",
     hourly_chart_hours: "Hours in the index chart",
-    hourly_chart_hours_helper: "Up to 168, a week. The recorder keeps the history for ten days by default."
+    hourly_chart_hours_helper: "Up to 168, a week. The recorder keeps the history for ten days by default.",
+    hourly_chart_rows: "Rows for the index chart",
+    hourly_chart_rows_helper: "A chart's height in the rows of a sections view. Half a row is for the compact and upright layouts."
   }
 };
 
@@ -1127,10 +1163,12 @@ var fi_default = {
     invalid_configuration: "Valitse kortille UV-indeksin sensori",
     invalid_hourly_chart_hours: "Indeksikaavion tuntim\xE4\xE4r\xE4n on oltava luku",
     invalid_daily_chart_days: "Pylv\xE4iden p\xE4ivien m\xE4\xE4r\xE4n on oltava luku",
+    invalid_layout: "Asettelun on oltava normal, compact tai upright",
+    invalid_chart_rows: "Kaavion rivien on oltava 0,5, 1, 2 tai 3",
+    invalid_chart_height: "Kaavion korkeuden on oltava nollaa suurempi pikselim\xE4\xE4r\xE4",
     no_entity: "Sensoria ei l\xF6ydy:",
     no_sensor: "Ei viel\xE4 UV-indeksin sensoria. Valitse sensori kortin asetuksista.",
     index: "UV-indeksi",
-    index_short: "UV",
     peak: "Huippu t\xE4n\xE4\xE4n",
     peak_short: "Huippu",
     yesterday: "Eilen",
@@ -1138,7 +1176,7 @@ var fi_default = {
     month: "30 p\xE4iv\xE4\xE4",
     daily_chart: "P\xE4iv\xE4n huippu, {days} pv",
     hourly_chart: "UV-indeksi, {hours} h",
-    yesterday_short: "1 pv",
+    yesterday_short: "Eilen",
     week_short: "7 pv",
     month_short: "30 pv",
     daily_chart_short: "Huippu, {days} pv",
@@ -1149,15 +1187,21 @@ var fi_default = {
     moderate: "Kohtalainen",
     high: "Voimakas",
     very_high: "Eritt\xE4in voimakas",
-    extreme: "\xC4\xE4rimm\xE4isen voimakas"
+    extreme: "\xC4\xE4rimm\xE4inen"
   },
   advice: {
-    protect: "Suojaudu keskip\xE4iv\xE4ll\xE4. Varjo, vaatteet, hattu ja aurinkovoide.",
-    avoid: "V\xE4lt\xE4 keskip\xE4iv\xE4n aurinkoa. Hakeudu varjoon ja k\xE4yt\xE4 vaatteita, hattua ja aurinkovoidetta."
+    none: "Suojausta ei tarvita.",
+    protect: "Suojaudu keskip\xE4iv\xE4ll\xE4.",
+    avoid: "V\xE4lt\xE4 keskip\xE4iv\xE4n aurinkoa."
   },
   editor: {
     entity: "UV-indeksin sensori",
     entity_helper: "UV-indeksi juuri nyt.",
+    layout: "Asettelu",
+    layout_helper: "Jokainen asettelu m\xE4\xE4r\xE4\xE4 omat minimi- ja maksimileveytens\xE4. Kortin korkeus m\xE4\xE4r\xE4ytyy sille valitun sis\xE4ll\xF6n perusteella.",
+    layout_normal: "Normaali, aurinko ja selitteelliset luvut vierekk\xE4in",
+    layout_compact: "Tiivis, pieni aurinko yhdell\xE4 rivill\xE4",
+    layout_upright: "Pysty, aurinko lukujen yl\xE4puolella",
     border_colour: "Reunan v\xE4ri",
     language: "Kieli",
     language_helper: "Tyhj\xE4n\xE4 Home Assistantin kieli.",
@@ -1169,18 +1213,21 @@ var fi_default = {
     animate_sun: "Aurinkoanimaatio",
     animate_sun_helper: "Palavat s\xE4teet hehkuvat, kun aurinko on ylh\xE4\xE4ll\xE4.",
     show_level: "Taso",
-    show_level_helper: "Palkit indeksin vieress\xE4 ja tason nimi sen alla, heikosta \xE4\xE4rimm\xE4isen voimakkaaseen.",
+    show_level_helper: "Palkit indeksin vieress\xE4 ja tason nimi sen alla, heikosta \xE4\xE4rimm\xE4iseen.",
     show_advice: "Suojautumisohje",
-    show_advice_helper: "Miten suojautua, kun indeksi on 3 tai yli.",
+    show_advice_helper: "Tarvitaanko suojausta.",
     show_yesterday: "Eilinen huippu",
     show_week: "Viimeisten 7 p\xE4iv\xE4n huippu",
     show_month: "Viimeisten 30 p\xE4iv\xE4n huippu",
     charts: "Kaaviot",
     show_daily_chart: "P\xE4iv\xE4n huiput pylv\xE4in\xE4",
     daily_chart_days: "P\xE4ivi\xE4 pylv\xE4iss\xE4",
+    daily_chart_rows: "Pylv\xE4iden rivit",
     show_hourly_chart: "Indeksikaavio",
     hourly_chart_hours: "Tunteja indeksikaaviossa",
-    hourly_chart_hours_helper: "Enint\xE4\xE4n 168 eli viikko. Tallennin s\xE4ilytt\xE4\xE4 historiaa oletuksena kymmenen p\xE4iv\xE4\xE4."
+    hourly_chart_hours_helper: "Enint\xE4\xE4n 168 eli viikko. Tallennin s\xE4ilytt\xE4\xE4 historiaa oletuksena kymmenen p\xE4iv\xE4\xE4.",
+    hourly_chart_rows: "Indeksikaavion rivit",
+    hourly_chart_rows_helper: "Kaavion korkeus osion\xE4kym\xE4n rivein\xE4. Puoli rivi\xE4 on tiiviille ja pystylle asettelulle."
   }
 };
 
@@ -1194,7 +1241,6 @@ var fr_default = {
     invalid_daily_chart_days: "Le nombre de jours des barres doit \xEAtre un nombre",
     no_entity: "Capteur introuvable :",
     index: "Indice UV",
-    index_short: "UV",
     peak: "Pic du jour",
     peak_short: "Pic",
     yesterday: "Hier",
@@ -1282,6 +1328,24 @@ function browserLanguage() {
   return document.documentElement.lang || navigator.language || "en";
 }
 
+// src/size.ts
+var LAYOUTS = ["normal", "compact", "upright"];
+var ROW = 56;
+var ROW_GAP = 8;
+var PART_GAP = 10;
+var SUN_ROWS = { normal: 2, compact: 1, upright: 3 };
+function rowsOf(parts) {
+  const fixed = SUN_ROWS[parts.layout] + (parts.advice ? 1 : 0) + (parts.peaks ? 1 : 0);
+  const charts = parts.charts.reduce(
+    (sum, chart) => sum + (chart.pixels === void 0 ? chart.rows : (chart.pixels + PART_GAP) / (ROW + ROW_GAP)),
+    0
+  );
+  return fixed + Math.ceil(charts - 1e-9);
+}
+function heightOf2(rows) {
+  return rows * (ROW + ROW_GAP) - ROW_GAP;
+}
+
 // src/types.ts
 var DEFAULTS = {
   animate_sun: true,
@@ -1292,16 +1356,40 @@ var DEFAULTS = {
   show_month: false,
   show_daily_chart: false,
   daily_chart_days: 14,
+  daily_chart_rows: 1,
   show_hourly_chart: false,
-  hourly_chart_hours: 24
+  hourly_chart_hours: 24,
+  hourly_chart_rows: 1
 };
-function checkNumbers(config) {
+var CHART_ROWS = [0.5, 1, 2, 3];
+function checkOptions(config) {
+  const refuse = (key) => {
+    throw new Error(translate(browserLanguage(), `common.invalid_${key}`));
+  };
+  if (config.layout != null && !LAYOUTS.includes(config.layout)) {
+    refuse("layout");
+  }
   for (const key of ["daily_chart_days", "hourly_chart_hours"]) {
     const value = config[key];
     if (value != null && !(typeof value === "number" && Number.isFinite(value))) {
-      throw new Error(translate(browserLanguage(), `common.invalid_${key}`));
+      refuse(key);
     }
   }
+  for (const key of ["daily_chart_rows", "hourly_chart_rows"]) {
+    const value = config[key];
+    if (value != null && !CHART_ROWS.includes(value)) {
+      refuse("chart_rows");
+    }
+  }
+  for (const key of ["daily_chart_height", "hourly_chart_height"]) {
+    const value = config[key];
+    if (value != null && !(typeof value === "number" && Number.isFinite(value) && value > 0)) {
+      refuse("chart_height");
+    }
+  }
+}
+function layoutOf(config) {
+  return config.layout ?? "normal";
 }
 function option(config, key) {
   const value = config[key];
@@ -1318,10 +1406,33 @@ function languageName(code, viewer) {
     return code;
   }
 }
-function schema(viewer) {
+var ROWS = ["daily_chart_rows", "hourly_chart_rows"];
+function schema(viewer, data) {
   const toggle = (name) => ({ name, selector: { boolean: {} } });
+  const number = new Intl.NumberFormat(viewer);
+  const rows = (name) => ({
+    name,
+    selector: {
+      select: {
+        mode: "dropdown",
+        options: CHART_ROWS.filter((count) => count >= 1 || data.layout !== "normal").map((count) => ({
+          value: String(count),
+          label: number.format(count)
+        }))
+      }
+    }
+  });
   return [
     { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
+    {
+      name: "layout",
+      selector: {
+        select: {
+          mode: "dropdown",
+          options: LAYOUTS.map((layout) => ({ value: layout, label: translate(viewer, `editor.layout_${layout}`) }))
+        }
+      }
+    },
     {
       name: "language",
       selector: {
@@ -1361,12 +1472,18 @@ function schema(viewer) {
           name: "",
           schema: [
             toggle("show_daily_chart"),
-            { name: "daily_chart_days", selector: { number: { min: 2, max: 60, step: 1, mode: "box" } } },
             toggle("show_hourly_chart"),
-            {
-              name: "hourly_chart_hours",
-              selector: { number: { min: 1, max: MAX_HOURLY_CHART_HOURS, step: 1, mode: "box" } }
-            }
+            ...data.show_daily_chart ? [
+              { name: "daily_chart_days", selector: { number: { min: 2, max: 60, step: 1, mode: "box" } } },
+              rows("daily_chart_rows")
+            ] : [],
+            ...data.show_hourly_chart ? [
+              {
+                name: "hourly_chart_hours",
+                selector: { number: { min: 1, max: MAX_HOURLY_CHART_HOURS, step: 1, mode: "box" } }
+              },
+              rows("hourly_chart_rows")
+            ] : []
           ]
         }
       ]
@@ -1384,10 +1501,20 @@ function schema(viewer) {
   ];
 }
 function formData(config) {
-  return { ...DEFAULTS, ...config };
+  const data = { ...DEFAULTS, ...config, layout: layoutOf(config) };
+  for (const key of ROWS) {
+    data[key] = String(data.layout === "normal" ? Math.max(Number(data[key]), 1) : data[key]);
+  }
+  return data;
 }
 function configOf(data) {
   const config = { ...data };
+  for (const key of ROWS) {
+    config[key] = Number(data[key]);
+  }
+  if (config.layout === "normal") {
+    delete config.layout;
+  }
   for (const key of OPTIONAL) {
     const value = config[key];
     if (value === void 0 || value === null || String(value).trim() === "") {
@@ -1409,9 +1536,9 @@ var CompactUvIndexCardEditor = class extends i4 {
       entity: ""
     };
   }
-  /** A number option the form can't show sends Home Assistant to the YAML editor instead. */
+  /** An option the form can't show sends Home Assistant to the YAML editor instead. */
   setConfig(config) {
-    checkNumbers(config);
+    checkOptions(config);
     this.config = { ...config };
   }
   render() {
@@ -1423,7 +1550,7 @@ var CompactUvIndexCardEditor = class extends i4 {
             <ha-form
                 .hass=${this.hass}
                 .data=${data}
-                .schema=${schema(this.language())}
+                .schema=${schema(this.language(), data)}
                 .computeLabel=${(entry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry) => this.helper(entry.name)}
                 @value-changed=${this.valueChanged}
@@ -1516,11 +1643,15 @@ function levelOf(value) {
 function colourOf(level) {
   return `var(--uv-index-${level.replace("_", "-")}-color, ${COLOURS[level]})`;
 }
+var ADVICE = ["none", "protect", "avoid"];
 function adviceOf(level) {
+  if (level === null) {
+    return null;
+  }
   if (level === "very_high" || level === "extreme") {
     return "avoid";
   }
-  return level === "moderate" || level === "high" ? "protect" : null;
+  return level === "low" ? "none" : "protect";
 }
 
 // src/sun.ts
@@ -1573,45 +1704,23 @@ registry.customCards.push({
 var REFRESH_INTERVAL = 15 * 6e4;
 var TODAY_HOURS = 24;
 var CHART_FLOOR = 3;
-var OPTIONAL_PARTS = ["hourly-chart", "daily-chart", "extras", "advice"];
-function labelledFits(gauge) {
-  const figures = gauge.querySelector(".figures");
-  const figuresFit = !figures || figures.scrollHeight <= figures.clientHeight + 1;
-  return figuresFit && gauge.scrollHeight <= gauge.clientHeight + 1;
-}
-function fitExtras(content) {
-  const extras = content.querySelector(".extras");
-  if (!extras) {
+var COLUMNS = { normal: [9, 12, 12], compact: [6, 6, 9], upright: [4, 4, 5] };
+var ADVICE_LINES = 6;
+function fitAdvice(content) {
+  const advice = content.querySelector(".advice");
+  const shown = advice?.querySelector(".shown .cut");
+  if (!advice || !shown) {
     return;
   }
-  extras.style.height = getComputedStyle(extras).height;
-  extras.classList.remove("stacked");
-  const texts = [...extras.querySelectorAll(".extra .label, .extra .amount")];
-  extras.classList.toggle(
-    "stacked",
-    texts.some((text) => text.scrollWidth > text.clientWidth)
-  );
-  extras.style.height = "";
-}
-function fitCard(content) {
-  const gauge = content.querySelector(".gauge");
-  content.classList.remove(...OPTIONAL_PARTS.map((part) => `hide-${part}`));
-  gauge?.classList.remove("short");
-  fitExtras(content);
-  for (const part of OPTIONAL_PARTS) {
-    const fits = content.scrollHeight <= content.clientHeight + 1;
-    if (fits && (!gauge || labelledFits(gauge))) {
-      break;
-    }
-    content.classList.add(`hide-${part}`);
+  advice.style.removeProperty("--advice-lines");
+  for (let lines = ADVICE_LINES; lines >= 1 && content.scrollHeight > content.clientHeight + 1; lines--) {
+    advice.style.setProperty("--advice-lines", String(lines));
   }
-  if (!gauge) {
-    return;
+  if (shown.scrollHeight > shown.clientHeight + 1) {
+    advice.title = shown.textContent?.trim() ?? "";
+  } else {
+    advice.removeAttribute("title");
   }
-  gauge.classList.toggle("short", !labelledFits(gauge));
-  const style = getComputedStyle(gauge);
-  const height = gauge.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
-  gauge.style.setProperty("--sun-width", `${Math.max(Math.round(height), 0)}px`);
 }
 var CompactUvIndexCard = class extends i4 {
   constructor() {
@@ -1620,11 +1729,11 @@ var CompactUvIndexCard = class extends i4 {
       () => this.config,
       (gesture) => this.act(gesture)
     );
-    /** Fits the card again whenever its size, or the gauge's, changes: its width lays out the peaks, its height the parts. */
+    /** Fits the advice again whenever the card's size changes, as its width decides how the texts wrap. */
     this.resizer = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(() => {
       const content = this.renderRoot.querySelector(".content");
       if (content) {
-        fitCard(content);
+        fitAdvice(content);
       }
     });
     this.observed = [];
@@ -1644,18 +1753,23 @@ var CompactUvIndexCard = class extends i4 {
     if (!config || config.entity != null && typeof config.entity !== "string") {
       throw new Error(translate(browserLanguage(), "common.invalid_configuration"));
     }
-    checkNumbers(config);
+    checkOptions(config);
     this.config = { ...config, entity: config.entity ?? "" };
     this.days = void 0;
     this.points = void 0;
     this.fetchedAt = 0;
   }
   getCardSize() {
-    return 3 + this.parts();
+    return this.rows();
   }
-  /** Three rows of a sections view and half its width, and a row more for the peaks and for each chart. */
+  /**
+   * The rows are the card's only height, so a sections view can't set them by hand, and each layout has the widths
+   * its texts were fitted to.
+   */
   getGridOptions() {
-    return { columns: 6, rows: 3 + this.parts(), min_columns: 3, min_rows: 1 };
+    const [least, columns, most] = COLUMNS[this.config ? layoutOf(this.config) : "normal"];
+    const rows = this.rows();
+    return { columns, rows, min_columns: least, max_columns: most, min_rows: rows, max_rows: rows };
   }
   /**
    * A card taken off the page and put back, as a masonry view does when it moves cards between columns, isn't
@@ -1684,9 +1798,7 @@ var CompactUvIndexCard = class extends i4 {
     return previous.states[this.config.entity] !== this.hass?.states[this.config.entity];
   }
   updated() {
-    const watched = [this.renderRoot.querySelector(".gauge"), this.renderRoot.querySelector(".content")].filter(
-      (element) => element !== null
-    );
+    const watched = [this.renderRoot.querySelector(".content")].filter((element) => element !== null);
     if (watched.length !== this.observed.length || watched.some((element, index) => element !== this.observed[index])) {
       this.resizer?.disconnect();
       watched.forEach((element) => this.resizer?.observe(element));
@@ -1694,7 +1806,7 @@ var CompactUvIndexCard = class extends i4 {
     }
     const content = this.renderRoot.querySelector(".content");
     if (content) {
-      fitCard(content);
+      fitAdvice(content);
     }
     if (this.isStale()) {
       void this.refresh();
@@ -1764,14 +1876,30 @@ var CompactUvIndexCard = class extends i4 {
   chartHours() {
     return this.config ? Math.min(Math.max(option(this.config, "hourly_chart_hours"), 1), MAX_HOURLY_CHART_HOURS) : 0;
   }
-  /** How many parts go under the sun: the peaks, and each chart. The advice comes and goes with the sun. */
+  showsPeaks() {
+    const config = this.config;
+    return !!config && (option(config, "show_yesterday") || option(config, "show_week") || option(config, "show_month"));
+  }
+  /** A chart's height as the options give it. Half a row is a whole one in the normal layout. */
+  chartSize(chart) {
+    const config = this.config;
+    if (!config || !option(config, `show_${chart}_chart`)) {
+      return void 0;
+    }
+    const rows = option(config, `${chart}_chart_rows`);
+    return { rows: layoutOf(config) === "normal" ? Math.max(rows, 1) : rows, pixels: config[`${chart}_chart_height`] };
+  }
   parts() {
     const config = this.config;
-    if (!config) {
-      return 0;
-    }
-    const peaks = option(config, "show_yesterday") || option(config, "show_week") || option(config, "show_month");
-    return [peaks, option(config, "show_daily_chart"), option(config, "show_hourly_chart")].filter(Boolean).length;
+    return {
+      layout: config ? layoutOf(config) : "normal",
+      advice: !!config && option(config, "show_advice"),
+      peaks: this.showsPeaks(),
+      charts: [this.chartSize("daily"), this.chartSize("hourly")].filter((size) => size !== void 0)
+    };
+  }
+  rows() {
+    return rowsOf(this.parts());
   }
   /** Today's peak, once the readings since midnight are in. */
   peakToday(entity) {
@@ -1817,13 +1945,39 @@ var CompactUvIndexCard = class extends i4 {
     const days = this.liveDays(peak);
     const showLevel = level !== null && option(config, "show_level");
     const levelText = level ? this.text(`level.${level}`) : "";
-    const advice = option(config, "show_advice") ? adviceOf(level) : null;
+    const showAdvice = option(config, "show_advice");
+    const advice = showAdvice ? adviceOf(level) : null;
     const adviceText = advice ? this.text(`advice.${advice}`) : "";
     const tappable = isTappable(config);
+    const layout = layoutOf(config);
+    const sizes = this.parts();
+    const loose = sizes.charts.every((chart) => chart.pixels !== void 0);
+    const parts = [
+      b2`<div class="gauge">
+                <div class="sun">
+                    <svg viewBox="0 0 ${SUN_SIZE} ${SUN_SIZE}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                        ${sun({ value: shownValue(value, precision), glowing: value !== null && value > 0 && option(config, "animate_sun") })}
+                    </svg>
+                </div>
+                <div class="figures">
+                    ${layout === "normal" ? b2`<span class="label">${this.text("common.index")}</span>` : A}
+                    <span class="value">${now}${showLevel && level ? this.levelBars(level, levelText) : A}</span>
+                    ${showLevel && level && layout !== "compact" ? b2`<span class="level" style="--level-color: ${colourOf(level)}">${levelText}</span>` : A}
+                    <span class="peak"
+                        ><span class="name">${this.text(layout === "compact" ? "common.peak_short" : "common.peak")}</span>
+                        <b>${peakText}</b></span
+                    >
+                </div>
+            </div>`,
+      showAdvice ? this.advice(advice, level) : A,
+      this.peaks(days, language, precision),
+      this.dailyChart(days, language, precision),
+      this.hourlyChart(entity, language, precision)
+    ].filter((part) => part !== A);
     return b2`
             <ha-card
                 class=${tappable ? "tappable" : ""}
-                style=${[this.colours(), this.autoHeight()].filter(Boolean).join("; ")}
+                style=${[this.colours(), this.ownHeight()].filter(Boolean).join("; ")}
                 role=${tappable ? "button" : A}
                 tabindex=${tappable ? "0" : A}
                 aria-label=${[
@@ -1839,34 +1993,26 @@ var CompactUvIndexCard = class extends i4 {
                 @click=${() => this.gestures.click()}
                 @keydown=${(event) => this.gestures.key(event)}
             >
-                <div class="content">
-                    <div class="gauge">
-                        <div class="sun">
-                            <svg viewBox="0 0 ${SUN_SIZE} ${SUN_SIZE}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-                                ${sun({ value: shownValue(value, precision), glowing: value !== null && value > 0 && option(config, "animate_sun") })}
-                            </svg>
-                        </div>
-                        <div class="figures">
-                            <div class="figure now">
-                                <span class="label"
-                                    ><span class="long">${this.text("common.index")}</span
-                                    ><span class="brief">${this.text("common.index_short")}</span></span
-                                >
-                                <span class="value">${now}${showLevel && level ? this.levelBars(level, levelText) : A}</span>
-                                ${showLevel && level ? b2`<span class="level" style="--level-color: ${colourOf(level)}">${levelText}</span>` : A}
-                            </div>
-                            <div class="figure peak">
-                                <span class="label">${this.text("common.peak")}</span>
-                                <span class="value"><span class="inline-label">${this.text("common.peak_short")} </span>${peakText}</span>
-                            </div>
-                        </div>
-                    </div>
-                    ${advice && level ? b2`<div class="advice"><span class="dot" style="background: ${colourOf(level)}"></span>${adviceText}</div>` : A}
-                    ${this.extras(days, language, precision)} ${this.dailyChart(days, language, precision)}
-                    ${this.hourlyChart(entity, language, precision)}
+                <div class="content ${layout} ${loose ? "loose" : ""}">
+                    <i class="edge"></i>
+                    ${parts.map((part, index) => index === 0 ? part : b2`<i class="gap"></i>${part}`)}
+                    <i class="edge"></i>
                 </div>
             </ha-card>
         `;
+  }
+  /**
+   * The advice for the level, in the room its longest wording needs at this width: the other wordings lie unseen
+   * under it, so the card's parts stay where they are whatever the index.
+   */
+  advice(shown, level) {
+    const line = (advice, visible) => b2`<div class=${visible ? "line shown" : "line"} aria-hidden=${visible ? A : "true"}>
+                <span class="cut"
+                    ><span class="dot" style=${visible && level ? `background: ${colourOf(level)}` : ""}></span
+                    ><span class="words">${this.text(`advice.${advice}`)}</span></span
+                >
+            </div>`;
+    return b2`<div class="advice">${ADVICE.map((advice) => line(advice, advice === shown))}</div>`;
   }
   /** Five bars of rising height, one for each level, as many lit as the level reaches, each in its colour. */
   levelBars(level, text) {
@@ -1875,42 +2021,39 @@ var CompactUvIndexCard = class extends i4 {
             >${LEVELS.map((each, index) => b2`<i style=${index <= reached ? `background: ${colourOf(each)}` : ""}></i>`)}</span
         >`;
   }
-  /** The highest index of yesterday, and of the last 7 and 30 days, as the options ask. */
-  extras(days, language, precision) {
+  /** The highest index of yesterday, and of the last 7 and 30 days, as the options ask. Dashes until the days are in. */
+  peaks(days, language, precision) {
     const config = this.config;
-    if (!config || !days) {
+    if (!config || !this.showsPeaks()) {
       return A;
     }
     const wanted = [];
     if (option(config, "show_yesterday")) {
-      wanted.push(["yesterday", days.length >= 2 ? days[days.length - 2].peak : null]);
+      wanted.push(["yesterday", days && days.length >= 2 ? days[days.length - 2].peak : null]);
     }
     if (option(config, "show_week")) {
-      wanted.push(["week", peakOf(days, WEEK_DAYS)]);
+      wanted.push(["week", days ? peakOf(days, WEEK_DAYS) : null]);
     }
     if (option(config, "show_month")) {
-      wanted.push(["month", peakOf(days, LOOKBACK_DAYS)]);
+      wanted.push(["month", days ? peakOf(days, LOOKBACK_DAYS) : null]);
     }
-    if (wanted.length === 0) {
-      return A;
-    }
-    return b2`<div class="extras">
+    const short = layoutOf(config) === "normal" ? "" : "_short";
+    return b2`<div class="peaks">
             ${wanted.map(
-      ([name, peak]) => b2`<span class="extra"
-                        ><span class="label"
-                            ><span class="long">${this.text(`common.${name}`)}</span
-                            ><span class="brief">${this.text(`common.${name}_short`)}</span></span
-                        >
-                        <span class="amount">${indexText(peak, language, precision)}</span></span
+      ([name, peak]) => b2`<span class="past"
+                        ><span class="name">${this.text(`common.${name}${short}`)}</span
+                        ><b>${indexText(peak, language, precision)}</b></span
                     >`
     )}
         </div>`;
   }
   dailyChart(days, language, precision) {
     const config = this.config;
-    if (!config || !option(config, "show_daily_chart") || !days) {
+    const size = this.chartSize("daily");
+    if (!config || !size) {
       return A;
     }
+    const layout = layoutOf(config);
     const count = this.chartDays();
     const date = new Intl.DateTimeFormat(language, {
       weekday: "short",
@@ -1918,7 +2061,7 @@ var CompactUvIndexCard = class extends i4 {
       month: "numeric",
       timeZone: this.hass?.config?.time_zone
     });
-    const items = days.slice(-count).map((day) => ({
+    const items = (days ?? []).slice(-count).map((day) => ({
       time: day.time,
       value: day.peak,
       colour: colourOf(levelOf(shownValue(day.peak, precision)) ?? "low"),
@@ -1926,25 +2069,28 @@ var CompactUvIndexCard = class extends i4 {
     }));
     return b2`<compact-uv-index-chart
             class="chart daily-chart"
+            style=${this.chartStyle(size)}
             kind="bars"
             .items=${items}
             .floor=${CHART_FLOOR}
             .language=${language}
-            .heading=${this.text("common.daily_chart", { days: String(count) })}
-            .brief=${this.text("common.daily_chart_short", { days: String(count) })}
+            .heading=${this.text(layout === "normal" ? "common.daily_chart" : "common.daily_chart_short", { days: String(count) })}
+            .caption=${layout === "upright"}
         ></compact-uv-index-chart>`;
   }
   hourlyChart(entity, language, precision) {
     const config = this.config;
-    if (!config || !option(config, "show_hourly_chart") || !this.points) {
+    const size = this.chartSize("hourly");
+    if (!config || !size) {
       return A;
     }
+    const layout = layoutOf(config);
     const hours = this.chartHours();
     const end = Date.now();
     const start = end - hours * HOUR;
-    const points = this.points.filter((point, index, all) => point.time >= start || (all[index + 1]?.time ?? end) > start);
+    const points = (this.points ?? []).filter((point, index, all) => point.time >= start || (all[index + 1]?.time ?? end) > start);
     const live = valueOf(entity);
-    if (live !== null) {
+    if (live !== null && this.points) {
       points.push({ time: end, value: live });
     }
     const time = new Intl.DateTimeFormat(language, {
@@ -1961,14 +2107,15 @@ var CompactUvIndexCard = class extends i4 {
     }));
     return b2`<compact-uv-index-chart
             class="chart hourly-chart"
+            style=${this.chartStyle(size)}
             kind="line"
             .items=${items}
             .start=${start}
             .end=${end}
             .floor=${CHART_FLOOR}
             .language=${language}
-            .heading=${this.text("common.hourly_chart", { hours: String(hours) })}
-            .brief=${this.text("common.hourly_chart_short", { hours: String(hours) })}
+            .heading=${this.text(layout === "normal" ? "common.hourly_chart" : "common.hourly_chart_short", { hours: String(hours) })}
+            .caption=${layout === "upright"}
         ></compact-uv-index-chart>`;
   }
   /** The outline's colour given in the configuration; without it the card follows the theme. */
@@ -1976,18 +2123,25 @@ var CompactUvIndexCard = class extends i4 {
     return this.config?.border_colour ? `--uv-index-outline-color: ${this.config.border_colour}` : "";
   }
   /**
-   * In a sections view whose rows are left automatic, the card takes the height of the rows it asks for by default
-   * (56 px each and the 8 px gaps between them) rather than its contents', which would leave part of its last row
-   * empty. Given a number of rows, it fills them, and in a masonry view its contents decide.
+   * A chart given in pixels is that high. The others share the room the card has left by their rows, and outside
+   * a sections view, where a pixel height lets the card end where its parts do, have their rows' own height.
    */
-  autoHeight() {
-    const grid = this.config?.grid_options;
-    const older = this.config?.layout_options;
-    const rows = grid ? grid.rows : older?.grid_rows;
-    if (this.layout !== "grid" || typeof rows === "number") {
-      return "";
+  chartStyle(size) {
+    if (size.pixels !== void 0) {
+      return `flex: none; height: ${size.pixels}px`;
     }
-    return `height: ${(3 + this.parts()) * 64 - 8}px`;
+    return this.endsWithParts() ? `flex: none; height: ${Math.max(heightOf2(size.rows), 24)}px` : `flex: ${size.rows} 1 0`;
+  }
+  /** Whether the card is as high as its parts: outside a sections view, with a chart's height given in pixels. */
+  endsWithParts() {
+    return this.layout !== "grid" && this.parts().charts.some((chart) => chart.pixels !== void 0);
+  }
+  /**
+   * The card takes its rows' height itself, as a sections view whose rows are set to automatic gives it none. With
+   * a chart in pixels outside a sections view it is as high as its parts.
+   */
+  ownHeight() {
+    return this.endsWithParts() ? "height: auto" : `height: ${heightOf2(this.rows())}px`;
   }
   act(gesture) {
     this.dispatchEvent(
@@ -2009,6 +2163,7 @@ var CompactUvIndexCard = class extends i4 {
             :host {
                 display: block;
                 height: 100%;
+                --tint: var(--secondary-text-color);
             }
 
             ha-card {
@@ -2016,7 +2171,6 @@ var CompactUvIndexCard = class extends i4 {
                 height: 100%;
                 box-sizing: border-box;
                 overflow: hidden;
-                container: gauge / inline-size;
             }
 
             ha-card.tappable {
@@ -2028,40 +2182,71 @@ var CompactUvIndexCard = class extends i4 {
                 outline-offset: -2px;
             }
 
+            /*
+             * The parts in a column, with a gap between each two and an edge above and below. The compact and upright
+             * layouts have less padding, which is what fits the compact one on a single row.
+             */
             .content {
                 display: flex;
                 flex-direction: column;
                 height: 100%;
+                box-sizing: border-box;
+                padding: 12px 16px;
                 overflow: hidden;
+                --sun: 84px;
+            }
+            .content.compact,
+            .content.upright {
+                padding: 7px 12px;
+            }
+            .content.compact {
+                --sun: 36px;
+            }
+            .content.upright {
+                --sun: 64px;
+            }
+
+            .gap,
+            .edge {
+                display: block;
+                flex: none;
+            }
+            .gap {
+                height: 10px;
+            }
+            /* With no chart to take the spare room, the gaps grow first, by up to 12 px each, and the edges take the rest. */
+            .loose .gap {
+                flex: 1000 0 10px;
+                height: auto;
+                max-height: 22px;
+            }
+            .loose .edge {
+                flex: 1 0 0;
             }
 
             .gauge {
-                flex: 1 1 auto;
+                flex: none;
                 display: flex;
-                align-items: stretch;
-                gap: 12px;
-                min-height: 56px;
-                padding: 8px 14px 8px 10px;
-                box-sizing: border-box;
+                align-items: center;
+                gap: 14px;
+                min-width: 0;
+            }
+            .compact .gauge {
+                gap: 10px;
+            }
+            .upright .gauge {
+                flex-direction: column;
+                gap: 6px;
             }
 
-            /*
-             * As tall as the gauge and as wide as that height, unless the figures need the room. The drawing is laid
-             * over the box rather than in it, so it never makes the gauge taller: the grid, or the figures, decide
-             * the height.
-             */
             .sun {
-                flex: 0 1 auto;
-                position: relative;
-                width: var(--sun-width, 64px);
-                min-width: 24px;
-                max-width: 45%;
-                min-height: 36px;
+                flex: none;
+                width: var(--sun);
+                height: var(--sun);
             }
 
             .sun svg {
-                position: absolute;
-                inset: 0;
+                display: block;
                 width: 100%;
                 height: 100%;
                 overflow: visible;
@@ -2092,33 +2277,28 @@ var CompactUvIndexCard = class extends i4 {
                 transition: fill 0.6s ease;
             }
 
-            /* Never narrower than the figures themselves, which are never cut short: the sun gives way instead. */
+            /* A text that doesn't fit its line is cut short. */
             .figures {
-                flex: 1 0 auto;
-                display: flex;
-                flex-direction: column;
-                justify-content: center;
-                gap: 4px;
-            }
-
-            .figure {
+                flex: 1 1 auto;
                 display: flex;
                 flex-direction: column;
                 min-width: 0;
             }
+            .upright .figures {
+                flex: none;
+                align-items: center;
+                width: 100%;
+                text-align: center;
+            }
 
             .label,
-            .value {
+            .value,
+            .level,
+            .name {
                 max-width: 100%;
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
-            }
-
-            /* A label takes the width the figures have but asks for none, so it is the one cut short. */
-            .figure .label {
-                width: 0;
-                min-width: 100%;
             }
 
             .label {
@@ -2128,14 +2308,14 @@ var CompactUvIndexCard = class extends i4 {
             }
 
             .value {
-                font-size: 16px;
-                line-height: 20px;
+                font-size: 22px;
+                line-height: 26px;
                 font-weight: 500;
                 color: var(--primary-text-color);
             }
-
-            .inline-label {
-                display: none;
+            .compact .value {
+                font-size: 18px;
+                line-height: 22px;
             }
 
             /*
@@ -2143,13 +2323,34 @@ var CompactUvIndexCard = class extends i4 {
              * theme and doesn't glare on a dark one.
              */
             .level {
-                font-size: 12px;
-                line-height: 16px;
+                font-size: 14px;
+                line-height: 18px;
                 font-weight: 500;
                 color: color-mix(in srgb, var(--level-color) 70%, var(--primary-text-color));
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
+            }
+            /* A name of two words takes two lines when the card is too narrow for one. */
+            .upright .level {
+                white-space: normal;
+            }
+
+            .peak {
+                display: flex;
+                gap: 4px;
+                max-width: 100%;
+                min-width: 0;
+                font-size: 13px;
+                line-height: 18px;
+                color: var(--secondary-text-color);
+            }
+            .peak b {
+                flex: none;
+                font-weight: 500;
+                color: var(--primary-text-color);
+            }
+            /* The number goes on a line of its own when it doesn't fit beside its name. */
+            .upright .peak {
+                flex-wrap: wrap;
+                justify-content: center;
             }
 
             /*
@@ -2189,277 +2390,137 @@ var CompactUvIndexCard = class extends i4 {
                 height: 100%;
             }
 
+            /*
+             * Every wording of the advice lies in the same cell, only the level's own seen, so the advice has the
+             * height of its longest wording at this width and sits in the middle of it.
+             */
             .advice {
                 flex: none;
-                display: flex;
-                align-items: baseline;
-                gap: 8px;
-                margin: 0 10px 8px;
-                padding: 0 4px;
-                font-size: 12px;
-                line-height: 16px;
+                display: grid;
+                align-items: center;
+                min-width: 0;
+                font-size: 13px;
+                line-height: 18px;
                 color: var(--secondary-text-color);
             }
+            .normal .advice {
+                margin-inline-start: 5px;
+            }
+            .upright .advice {
+                font-size: 12px;
+                line-height: 16px;
+            }
 
-            .advice .dot {
-                flex: none;
+            .line {
+                grid-area: 1 / 1;
+                min-width: 0;
+                visibility: hidden;
+            }
+            .line.shown {
+                visibility: visible;
+            }
+
+            /* Cut to the lines fitAdvice() finds room for. */
+            .cut {
+                position: relative;
+                display: -webkit-box;
+                -webkit-box-orient: vertical;
+                -webkit-line-clamp: var(--advice-lines, none);
+                overflow: hidden;
+            }
+
+            .dot {
                 width: 8px;
                 height: 8px;
                 border-radius: 50%;
             }
-
-            /*
-             * The parts under the sun are tiles of their own, as the packages are in package-tracker-card: the
-             * peaks, and each chart with its heading under it.
-             */
-            .extras,
-            .chart {
-                flex: none;
-                margin: 0 10px 8px;
-                padding: 6px 10px;
-                border-radius: 8px;
-                background: var(--secondary-background-color, rgba(127, 127, 127, 0.1));
+            /* Beside the first line, with the lines after it indented to the text. */
+            .normal .cut {
+                padding-inline-start: 16px;
+            }
+            .normal .dot {
+                position: absolute;
+                inset-inline-start: 0;
+                top: 5px;
+            }
+            /* A part of the first line, so the two are centred together. */
+            .compact .cut {
+                text-align: center;
+            }
+            .compact .dot {
+                display: inline-block;
+                margin: 0 8px 1px 0;
+                vertical-align: middle;
+            }
+            /* Above the text. */
+            .upright .cut {
+                padding-top: 12px;
+                text-align: center;
+            }
+            .upright .dot {
+                position: absolute;
+                top: 0;
+                left: calc(50% - 4px);
             }
 
             /* The peaks in equal columns, each its name over its value, with a thin line between them. */
-            .extras {
-                display: grid;
-                grid-auto-columns: minmax(0, 1fr);
-                grid-auto-flow: column;
-                column-gap: 21px;
-                line-height: 16px;
-            }
-
-            .extra {
-                position: relative;
+            .peaks {
+                flex: none;
                 display: flex;
-                flex-direction: column;
+                border: 1px solid color-mix(in srgb, var(--tint) 22%, transparent);
+                border-radius: 7px;
+                background: color-mix(in srgb, var(--tint) 6%, transparent);
+            }
+            .past {
+                flex: 1;
                 min-width: 0;
-            }
-
-            /* The line sits in the middle of the gap, so that every column is as wide as the others. */
-            .extra + .extra::before {
-                content: "";
-                position: absolute;
-                top: 0;
-                bottom: 0;
-                inset-inline-start: -11px;
-                border-inline-start: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
-            }
-
-            /* Each on one line, so that fitExtras() can tell when a peak doesn't fit its column. */
-            .extra .label {
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
+                padding: 5px 8px;
                 font-size: 11px;
+                line-height: 15px;
+                color: var(--secondary-text-color);
             }
-
-            /* A value is never cut short: when one doesn't fit its column, the peaks go one to a row. */
-            .extra .amount {
-                overflow: hidden;
-                white-space: nowrap;
-                font-size: 13px;
+            .past + .past {
+                border-inline-start: 1px solid color-mix(in srgb, var(--tint) 12%, transparent);
+            }
+            .past .name {
+                display: block;
+            }
+            .past b {
+                display: block;
+                font-size: 14px;
+                line-height: 19px;
                 font-weight: 500;
                 color: var(--primary-text-color);
             }
-
             /* One to a row, the name left and the value right. */
-            .extras.stacked {
-                grid-auto-flow: row;
+            .upright .peaks {
+                flex-direction: column;
             }
-            .extras.stacked .extra {
-                flex-direction: row;
-                justify-content: space-between;
-                gap: 8px;
-            }
-            .extras.stacked .extra + .extra::before {
-                display: none;
-            }
-            .extras.stacked .amount {
+            .upright .past {
                 flex: none;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 8px;
+                padding: 1px 8px;
+            }
+            .upright .past + .past {
+                border-inline-start: 0;
+                border-top: 1px solid color-mix(in srgb, var(--tint) 12%, transparent);
+            }
+            .upright .past b {
+                flex: none;
+                font-size: 13px;
             }
 
+            /* A chart gives way before the advice is cut, but only so far. */
             .chart {
-                padding-top: 8px;
-            }
-
-            .content.hide-advice .advice,
-            .content.hide-extras .extras,
-            .content.hide-daily-chart .daily-chart,
-            .content.hide-hourly-chart .hourly-chart {
-                display: none;
+                min-height: 32px;
             }
 
             .missing {
                 padding: 12px 16px;
                 color: var(--error-color);
-            }
-
-            /* The short names are for the narrowest card. */
-            .brief {
-                display: none;
-            }
-
-            /* Beside the sun but with little room: the index's own label gets short too. */
-            @container gauge (max-width: 229px) {
-                .now .long {
-                    display: none;
-                }
-                .now .brief {
-                    display: inline;
-                }
-            }
-
-            /* Room to spare: larger figures. */
-            @container gauge (min-width: 260px) {
-                .gauge {
-                    gap: 16px;
-                    padding: 10px 18px 10px 14px;
-                }
-                .figure .label {
-                    font-size: 14px;
-                    line-height: 18px;
-                }
-                .value {
-                    font-size: 22px;
-                    line-height: 28px;
-                }
-                .level {
-                    font-size: 13px;
-                    line-height: 17px;
-                }
-                .advice {
-                    margin: 0 14px 10px;
-                    font-size: 13px;
-                    line-height: 17px;
-                }
-                .extras,
-                .chart {
-                    margin: 0 14px 10px;
-                    padding-left: 12px;
-                    padding-right: 12px;
-                }
-            }
-
-            /* Narrow: the sun above the figures, without their labels. */
-            @container gauge (max-width: 179px) {
-                .gauge {
-                    flex-direction: column;
-                    align-items: center;
-                    gap: 4px;
-                    padding: 8px 6px;
-                }
-                .sun {
-                    flex: 1 1 auto;
-                    width: 100%;
-                    max-width: 100%;
-                    min-height: 44px;
-                }
-                .figures {
-                    flex: none;
-                    align-items: center;
-                    gap: 0;
-                    max-width: 100%;
-                }
-                .figure {
-                    align-items: center;
-                    max-width: 100%;
-                }
-                .figure .label,
-                .long {
-                    display: none;
-                }
-                .brief,
-                .inline-label {
-                    display: inline;
-                }
-                .value {
-                    font-size: 14px;
-                    line-height: 18px;
-                }
-                .peak .value {
-                    font-size: 12px;
-                    line-height: 16px;
-                    font-weight: 400;
-                    color: var(--secondary-text-color);
-                }
-                .advice {
-                    margin: 0 6px 6px;
-                    padding: 0;
-                    font-size: 11px;
-                    line-height: 14px;
-                }
-                .extras,
-                .chart {
-                    margin: 0 4px 4px;
-                    padding-left: 6px;
-                    padding-right: 6px;
-                }
-                .extras.stacked .extra {
-                    gap: 4px;
-                }
-                .extra .amount {
-                    font-size: 12px;
-                }
-            }
-
-            /*
-             * Low, such as one row of a sections view: the sun beside the figures whatever the width, and the
-             * figures without labels, today's peak under the index with a short label of its own. Without one it
-             * would be a second bare number, and an index has no unit to tell the two apart.
-             */
-            .gauge.short {
-                flex-direction: row;
-                align-items: stretch;
-                gap: 8px;
-                /* One row leaves 54 px inside the card's border, less than the labelled gauge's least height. */
-                min-height: 0;
-                padding: 6px 10px 6px 8px;
-            }
-            .gauge.short .sun {
-                flex: 0 1 auto;
-                width: var(--sun-width, 34px);
-                min-width: 16px;
-                min-height: 0;
-            }
-            .gauge.short .figures {
-                align-items: stretch;
-                gap: 0;
-            }
-            .gauge.short .figure {
-                align-items: flex-start;
-            }
-            .gauge.short .label,
-            .gauge.short .level {
-                display: none;
-            }
-            .gauge.short .inline-label {
-                display: inline;
-            }
-            .gauge.short .value {
-                font-size: 15px;
-                line-height: 19px;
-            }
-            .gauge.short .peak .value {
-                font-size: 12px;
-                line-height: 16px;
-                font-weight: 400;
-                color: var(--secondary-text-color);
-            }
-
-            /* Both low and narrow, the smallest a sections view allows: a little smaller still. */
-            @container gauge (max-width: 179px) {
-                .gauge.short {
-                    gap: 6px;
-                    padding: 6px 8px 6px 6px;
-                }
-                .gauge.short .value {
-                    font-size: 13px;
-                }
-                .gauge.short .peak .value {
-                    font-size: 11px;
-                }
             }
 
             @media (prefers-reduced-motion: reduce) {
@@ -2470,13 +2531,6 @@ var CompactUvIndexCard = class extends i4 {
                 .glow {
                     animation: none;
                 }
-            }
-
-            /* The same gap under every part at every width, so the peaks and the charts are evenly spaced down to the card's
-               edge. A chart is 54 px, so with its gap it takes exactly the 64 px row it asks for. */
-            .content .extras,
-            .content .chart {
-                margin-bottom: 10px;
             }
         `;
   }
@@ -2501,5 +2555,5 @@ CompactUvIndexCard = __decorateClass([
 ], CompactUvIndexCard);
 export {
   CompactUvIndexCard,
-  fitCard
+  fitAdvice
 };

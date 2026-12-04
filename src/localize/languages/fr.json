@@ -7,7 +7,6 @@
         "invalid_daily_chart_days": "Le nombre de jours des barres doit être un nombre",
         "no_entity": "Capteur introuvable :",
         "index": "Indice UV",
-        "index_short": "UV",
         "peak": "Pic du jour",
         "peak_short": "Pic",
         "yesterday": "Hier",

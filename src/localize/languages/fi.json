@@ -5,10 +5,12 @@
         "invalid_configuration": "Valitse kortille UV-indeksin sensori",
         "invalid_hourly_chart_hours": "Indeksikaavion tuntimäärän on oltava luku",
         "invalid_daily_chart_days": "Pylväiden päivien määrän on oltava luku",
+        "invalid_layout": "Asettelun on oltava normal, compact tai upright",
+        "invalid_chart_rows": "Kaavion rivien on oltava 0,5, 1, 2 tai 3",
+        "invalid_chart_height": "Kaavion korkeuden on oltava nollaa suurempi pikselimäärä",
         "no_entity": "Sensoria ei löydy:",
         "no_sensor": "Ei vielä UV-indeksin sensoria. Valitse sensori kortin asetuksista.",
         "index": "UV-indeksi",
-        "index_short": "UV",
         "peak": "Huippu tänään",
         "peak_short": "Huippu",
         "yesterday": "Eilen",
@@ -16,7 +18,7 @@
         "month": "30 päivää",
         "daily_chart": "Päivän huippu, {days} pv",
         "hourly_chart": "UV-indeksi, {hours} h",
-        "yesterday_short": "1 pv",
+        "yesterday_short": "Eilen",
         "week_short": "7 pv",
         "month_short": "30 pv",
         "daily_chart_short": "Huippu, {days} pv",
@@ -27,15 +29,21 @@
         "moderate": "Kohtalainen",
         "high": "Voimakas",
         "very_high": "Erittäin voimakas",
-        "extreme": "Äärimmäisen voimakas"
+        "extreme": "Äärimmäinen"
     },
     "advice": {
-        "protect": "Suojaudu keskipäivällä. Varjo, vaatteet, hattu ja aurinkovoide.",
-        "avoid": "Vältä keskipäivän aurinkoa. Hakeudu varjoon ja käytä vaatteita, hattua ja aurinkovoidetta."
+        "none": "Suojausta ei tarvita.",
+        "protect": "Suojaudu keskipäivällä.",
+        "avoid": "Vältä keskipäivän aurinkoa."
     },
     "editor": {
         "entity": "UV-indeksin sensori",
         "entity_helper": "UV-indeksi juuri nyt.",
+        "layout": "Asettelu",
+        "layout_helper": "Jokainen asettelu määrää omat minimi- ja maksimileveytensä. Kortin korkeus määräytyy sille valitun sisällön perusteella.",
+        "layout_normal": "Normaali, aurinko ja selitteelliset luvut vierekkäin",
+        "layout_compact": "Tiivis, pieni aurinko yhdellä rivillä",
+        "layout_upright": "Pysty, aurinko lukujen yläpuolella",
         "border_colour": "Reunan väri",
         "language": "Kieli",
         "language_helper": "Tyhjänä Home Assistantin kieli.",
@@ -47,17 +55,20 @@
         "animate_sun": "Aurinkoanimaatio",
         "animate_sun_helper": "Palavat säteet hehkuvat, kun aurinko on ylhäällä.",
         "show_level": "Taso",
-        "show_level_helper": "Palkit indeksin vieressä ja tason nimi sen alla, heikosta äärimmäisen voimakkaaseen.",
+        "show_level_helper": "Palkit indeksin vieressä ja tason nimi sen alla, heikosta äärimmäiseen.",
         "show_advice": "Suojautumisohje",
-        "show_advice_helper": "Miten suojautua, kun indeksi on 3 tai yli.",
+        "show_advice_helper": "Tarvitaanko suojausta.",
         "show_yesterday": "Eilinen huippu",
         "show_week": "Viimeisten 7 päivän huippu",
         "show_month": "Viimeisten 30 päivän huippu",
         "charts": "Kaaviot",
         "show_daily_chart": "Päivän huiput pylväinä",
         "daily_chart_days": "Päiviä pylväissä",
+        "daily_chart_rows": "Pylväiden rivit",
         "show_hourly_chart": "Indeksikaavio",
         "hourly_chart_hours": "Tunteja indeksikaaviossa",
-        "hourly_chart_hours_helper": "Enintään 168 eli viikko. Tallennin säilyttää historiaa oletuksena kymmenen päivää."
+        "hourly_chart_hours_helper": "Enintään 168 eli viikko. Tallennin säilyttää historiaa oletuksena kymmenen päivää.",
+        "hourly_chart_rows": "Indeksikaavion rivit",
+        "hourly_chart_rows_helper": "Kaavion korkeus osionäkymän riveinä. Puoli riviä on tiiviille ja pystylle asettelulle."
     }
 }
