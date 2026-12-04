@@ -59,7 +59,7 @@
             }
         },
         {
-            "name": "sizes",
+            "name": "layouts",
             "width": 500,
             "view": {
                 "type": "sections",
@@ -71,42 +71,42 @@
                             {
                                 "type": "custom:compact-uv-index-card",
                                 "entity": "sensor.example_uv_index",
+                                "layout": "compact",
+                                "show_peaks": true,
                                 "grid_options": {
-                                    "columns": 3,
-                                    "rows": 1
+                                    "columns": 8
                                 }
                             },
                             {
                                 "type": "custom:compact-uv-index-card",
                                 "entity": "sensor.example_uv_index",
+                                "layout": "upright",
                                 "grid_options": {
-                                    "columns": 3,
-                                    "rows": 3
+                                    "columns": 4
                                 }
                             },
                             {
                                 "type": "custom:compact-uv-index-card",
                                 "entity": "sensor.example_uv_index",
+                                "layout": "compact",
+                                "show_advice": false,
                                 "grid_options": {
-                                    "columns": 6,
-                                    "rows": 3
+                                    "columns": 6
                                 }
                             },
                             {
                                 "type": "custom:compact-uv-index-card",
                                 "entity": "sensor.example_uv_index",
+                                "layout": "compact",
+                                "show_advice": false,
+                                "show_level": false,
                                 "grid_options": {
-                                    "columns": 6,
-                                    "rows": 1
+                                    "columns": 6
                                 }
                             },
                             {
                                 "type": "custom:compact-uv-index-card",
-                                "entity": "sensor.example_uv_index",
-                                "grid_options": {
-                                    "columns": 12,
-                                    "rows": 3
-                                }
+                                "entity": "sensor.example_uv_index"
                             }
                         ]
                     }
