@@ -45,6 +45,7 @@ describe("the editor", () => {
         const found = form(await editor());
         expect(names(found.schema)).toEqual([
             "entity",
+            "layout",
             "language",
             "animate_sun",
             "show_level",
@@ -54,16 +55,47 @@ describe("the editor", () => {
             "show_month",
             "border_colour",
             "show_daily_chart",
-            "daily_chart_days",
             "show_hourly_chart",
-            "hourly_chart_hours",
             "tap_action",
             "hold_action",
             "double_tap_action",
         ]);
         expect(found.computeLabel({ name: "entity" })).toBe("UV-indeksin sensori");
-        expect(found.computeHelper({ name: "show_advice" })).toContain("3");
+        expect(found.computeHelper({ name: "show_advice" })).toBe("Tarvitaanko suojausta.");
         expect(found.computeHelper({ name: "border_colour" })).toBeUndefined();
+    });
+
+    it("offers a chart's own settings only while the chart is shown", async () => {
+        const found = form(await editor({ show_hourly_chart: true }));
+        expect(names(found.schema).filter((name) => name.includes("chart"))).toEqual([
+            "show_daily_chart",
+            "show_hourly_chart",
+            "hourly_chart_hours",
+            "hourly_chart_rows",
+        ]);
+    });
+
+    it("offers half a row for a chart only in the compact and upright layouts, and shows it as one in the normal one", async () => {
+        const rows = (found: Form) => {
+            const entry = names(found.schema).includes("daily_chart_rows")
+                ? (JSON.parse(JSON.stringify(found.schema)) as Array<Record<string, unknown>>)
+                : [];
+            const flat = (entries: Array<Record<string, unknown>>): Array<Record<string, unknown>> =>
+                entries.flatMap((each) => (Array.isArray(each.schema) ? flat(each.schema as Array<Record<string, unknown>>) : [each]));
+            const select = flat(entry).find((each) => each.name === "daily_chart_rows") as {
+                selector: { select: { options: Array<{ value: string }> } };
+            };
+            return select.selector.select.options.map((option) => option.value);
+        };
+        expect(rows(form(await editor({ show_daily_chart: true })))).toEqual(["1", "2", "3"]);
+        expect(rows(form(await editor({ show_daily_chart: true, layout: "compact" })))).toEqual(["0.5", "1", "2", "3"]);
+        expect(
+            formData({ type: "custom:compact-uv-index-card", entity: "sensor.uv", daily_chart_rows: 0.5 } as never).daily_chart_rows,
+        ).toBe("1");
+        expect(
+            formData({ type: "custom:compact-uv-index-card", entity: "sensor.uv", layout: "upright", daily_chart_rows: 0.5 } as never)
+                .daily_chart_rows,
+        ).toBe("0.5");
     });
 
     it("offers the languages the card has", async () => {
@@ -86,14 +118,19 @@ describe("the editor", () => {
                         ...formData({ type: "custom:compact-uv-index-card", entity: "sensor.uv" } as never),
                         language: "",
                         show_daily_chart: true,
+                        layout: "compact",
+                        daily_chart_rows: "0.5",
+                        hourly_chart_rows: "1",
                     },
                 },
             }),
         );
-        expect(changes).toEqual([{ type: "custom:compact-uv-index-card", entity: "sensor.uv", show_daily_chart: true }]);
+        expect(changes).toEqual([
+            { type: "custom:compact-uv-index-card", entity: "sensor.uv", show_daily_chart: true, layout: "compact", daily_chart_rows: 0.5 },
+        ]);
     });
 
-    it("sends a number option the form can't show to the YAML editor", () => {
+    it("sends an option the form can't show to the YAML editor", () => {
         const element = document.createElement("compact-uv-index-card-editor") as CompactUvIndexCardEditor;
         expect(() =>
             element.setConfig({ type: "custom:compact-uv-index-card", entity: "sensor.uv", daily_chart_days: "two" } as never),

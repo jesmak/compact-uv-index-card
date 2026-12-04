@@ -17,9 +17,9 @@ describe("the levels", () => {
         expect(levelOf(-3)).toBe("low");
     });
 
-    it("advise protection from 3 on and avoiding the sun from 8 on", () => {
+    it("advise nothing below 3, protection from 3 on and avoiding the sun from 8 on", () => {
         expect(["low", "moderate", "high", "very_high", "extreme"].map((level) => adviceOf(level as never))).toEqual([
-            null,
+            "none",
             "protect",
             "protect",
             "avoid",
@@ -59,19 +59,17 @@ describe("the marker lines", () => {
     });
 
     it.each([
-        [3, [3]],
-        [5.4, [3]],
-        [5.5, [3, 6]],
-        [6, [3, 6]],
-        [9, [3, 8]],
-        [12, [6]],
-        [15, [6]],
-        [20, [6]],
-        [35, [11]],
-        [50, []],
-        [60, []],
-    ])("show the steps the chart reaches, apart enough for their values, at a top of %s", (top, steps) => {
-        expect(stepsShown(top)).toEqual(steps);
+        [3, 44, [3]],
+        [5.4, 44, [3]],
+        [5.5, 44, [3, 6]],
+        [9, 44, [3, 8]],
+        [9, 120, [3, 6, 8]],
+        [12, 44, [6, 11]],
+        [12, 24, [6]],
+        [12, 160, [3, 6, 8, 11]],
+        [60, 44, []],
+    ])("show the steps the chart reaches, apart enough for their values, at a top of %s in a plot %s px high", (top, height, steps) => {
+        expect(stepsShown(top, height)).toEqual(steps);
     });
 });
 
@@ -87,20 +85,32 @@ describe("the chart's axis", () => {
         return element.shadowRoot as ShadowRoot;
     }
 
-    it("labels each line with its step, at the line's height, with an unseen sizer for each label", async () => {
+    it("labels each line with its step, inside the plot at the line's height", async () => {
         const root = await chart([2, 9], "fi");
-        const labels = [...root.querySelectorAll<HTMLElement>(".value")];
-        const lines = [...root.querySelectorAll(".mark")];
+        const labels = [...root.querySelectorAll<HTMLElement>(".plot .value")];
+        const lines = [...root.querySelectorAll<HTMLElement>(".plot .mark")];
         expect(labels.map((label) => label.textContent)).toEqual(["3", "8"]);
-        expect(labels.map((label) => parseFloat(label.style.top))).toEqual(
-            lines.map((line) => (Number(line.getAttribute("y1")) / 32) * 100),
-        );
-        expect([...root.querySelectorAll(".sizer")].map((sizer) => sizer.textContent)).toEqual(["3", "8"]);
+        const at = (element: HTMLElement) => parseFloat(element.style.getPropertyValue("--at"));
+        expect(labels.map(at)).toEqual(lines.map(at));
+        expect(labels.map(at).every((share) => share > 0 && share < 100)).toBe(true);
     });
 
-    it("is left out when no line fits, and the plot takes the whole width", async () => {
+    it("has neither lines nor values when no line fits", async () => {
         const root = await chart([60], "en");
-        expect(root.querySelector(".axis")).toBeNull();
         expect(root.querySelectorAll(".mark")).toHaveLength(0);
+        expect(root.querySelectorAll(".value")).toHaveLength(0);
+    });
+
+    it("has its heading inside the plot, or under it as a caption", async () => {
+        const element = document.createElement("compact-uv-index-chart") as CompactUvIndexChart;
+        element.heading = "Peak, 14 d";
+        document.body.append(element);
+        await element.updateComplete;
+        expect(element.shadowRoot?.querySelector(".plot .legend")?.textContent).toBe("Peak, 14 d");
+        expect(element.shadowRoot?.querySelector(".caption")).toBeNull();
+        element.caption = true;
+        await element.updateComplete;
+        expect(element.shadowRoot?.querySelector(".legend")).toBeNull();
+        expect(element.shadowRoot?.querySelector(".caption")?.textContent).toBe("Peak, 14 d");
     });
 });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fitCard } from "../src/compact-uv-index-card";
+import { fitAdvice } from "../src/compact-uv-index-card";
 import type { CompactUvIndexCard } from "../src/compact-uv-index-card";
 import type { HomeAssistant } from "../src/hass";
 import type { CompactUvIndexCardConfig } from "../src/types";
@@ -68,50 +68,11 @@ function root(element: CompactUvIndexCard): ShadowRoot {
     return element.shadowRoot;
 }
 
-/** The figures' values, without the short label that only a low card shows. */
+/** The index and today's peak, as the figures show them. */
 function texts(element: CompactUvIndexCard): string[] {
-    return [...root(element).querySelectorAll(".value")].map((node) => {
-        const copy = node.cloneNode(true) as HTMLElement;
-        copy.querySelector(".inline-label")?.remove();
-        return copy.textContent?.trim() ?? "";
-    });
-}
-
-let content: HTMLElement;
-/** How many parts the fitting has left out so far. */
-const hidden = () => [...content.classList].filter((name) => name.startsWith("hide-")).length;
-
-/**
- * A card's inside with made-up sizes: the card's height, the content's, the height the figures get, and the
- * height their labels need.
- */
-function layout(sizes: { card: number; content: () => number; figures?: () => number; need?: number; gauge?: number }): {
-    content: HTMLElement;
-    gauge: HTMLElement;
-} {
-    content = document.createElement("div");
-    const gauge = document.createElement("div");
-    gauge.className = "gauge";
-    const figures = document.createElement("div");
-    figures.className = "figures";
-    gauge.append(figures);
-    content.append(gauge);
-    // Styles are only computed for what is in the document.
-    document.body.append(content);
-    const box = (element: HTMLElement, client: () => number, scroll: () => number) => {
-        Object.defineProperty(element, "clientHeight", { get: client, configurable: true });
-        Object.defineProperty(element, "scrollHeight", { get: scroll, configurable: true });
-    };
-    const given = sizes.figures ?? (() => 76);
-    const need = () => (gauge.classList.contains("short") ? 36 : (sizes.need ?? 76));
-    box(content, () => sizes.card, sizes.content);
-    box(
-        gauge,
-        () => sizes.gauge ?? given(),
-        () => sizes.gauge ?? given(),
-    );
-    box(figures, given, () => Math.max(need(), given()));
-    return { content, gauge };
+    const nodes = [...(root(element).querySelector(".value")?.childNodes ?? [])];
+    const index = nodes.find((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())?.textContent?.trim() ?? "";
+    return [index, root(element).querySelector(".peak b")?.textContent?.trim() ?? ""];
 }
 
 beforeEach(() => {
@@ -138,10 +99,8 @@ describe("the gauge", () => {
         await settled(element);
         expect(texts(element)).toEqual(["5.4", "6.1"]);
         expect(root(element).querySelector(".level")?.textContent).toBe("Moderate");
-        const labels = [...root(element).querySelectorAll(".figure .label")].map(
-            (node) => node.querySelector(".long")?.textContent ?? node.textContent,
-        );
-        expect(labels).toEqual(["UV index", "Today's peak"]);
+        expect(root(element).querySelector(".label")?.textContent).toBe("UV index");
+        expect(root(element).querySelector(".peak .name")?.textContent).toBe("Today's peak");
     });
 
     it("shows a dash for today's peak until the readings are in", async () => {
@@ -166,12 +125,9 @@ describe("the gauge", () => {
 
     it("takes its own language and outline colour", async () => {
         const element = await card(hass("5.4", "en"), { language: "fi", border_colour: "rgba(255,255,255,.1)" });
-        const labels = [...root(element).querySelectorAll(".figure .label")].map(
-            (node) => node.querySelector(".long")?.textContent ?? node.textContent,
-        );
-        expect(labels).toEqual(["UV-indeksi", "Huippu tänään"]);
+        expect(root(element).querySelector(".label")?.textContent).toBe("UV-indeksi");
+        expect(root(element).querySelector(".peak .name")?.textContent).toBe("Huippu tänään");
         expect(root(element).querySelector(".level")?.textContent).toBe("Kohtalainen");
-        expect(root(element).querySelector(".now .brief")?.textContent).toBe("UV");
         expect(texts(element)[0]).toBe("5,4");
         expect(root(element).querySelector("ha-card")?.getAttribute("style")).toContain("--uv-index-outline-color: rgba(255,255,255,.1)");
     });
@@ -264,15 +220,25 @@ describe("the level", () => {
         expect(root(plain).querySelector(".level")).toBeNull();
     });
 
-    it("says how to protect yourself from 3 on, unless told not to", async () => {
+    it("says whether protection is needed at every level, unless told not to", async () => {
         const advice = async (uv: string, config: Partial<CompactUvIndexCardConfig> = {}) =>
             root(await card(hass(uv), config))
-                .querySelector(".advice")
+                .querySelector(".advice .shown")
                 ?.textContent?.trim();
-        expect(await advice("2.4")).toBeUndefined();
-        expect(await advice("2.6")).toContain("Protect yourself");
-        expect(await advice("8.1")).toContain("Avoid the midday sun");
+        expect(await advice("2.4")).toBe("No protection needed.");
+        expect(await advice("2.6")).toBe("Protect yourself around midday.");
+        expect(await advice("8.1")).toBe("Avoid the midday sun.");
         expect(await advice("8.1", { show_advice: false })).toBeUndefined();
+    });
+
+    it("keeps the advice's room with every wording unseen under the one shown, also without a reading", async () => {
+        const lines = (element: CompactUvIndexCard) => [...root(element).querySelectorAll(".advice .line")];
+        const element = await card(hass("5.4"));
+        expect(lines(element)).toHaveLength(3);
+        expect(lines(element).filter((line) => line.getAttribute("aria-hidden") === "true")).toHaveLength(2);
+        const down = await card(hass("unavailable"));
+        expect(lines(down)).toHaveLength(3);
+        expect(root(down).querySelector(".advice .shown")).toBeNull();
     });
 
     it("reads the level and the rays from the index as it is shown", async () => {
@@ -284,104 +250,120 @@ describe("the level", () => {
 });
 
 describe("the size of the card", () => {
-    it("asks for half a sections row width and three rows, and works down to a quarter and one row", async () => {
-        expect((await card(hass())).getGridOptions()).toEqual({ columns: 6, rows: 3, min_columns: 3, min_rows: 1 });
-    });
+    const everything = { show_week: true, show_daily_chart: true, show_hourly_chart: true };
 
-    it("asks for a row more for the peaks and for each chart", async () => {
-        const element = await card(hass(), { show_daily_chart: true, show_hourly_chart: true });
-        expect(element.getGridOptions().rows).toBe(5);
-        element.setConfig({ type: "custom:compact-uv-index-card", entity: UV, show_week: true } as never);
-        expect(element.getGridOptions().rows).toBe(4);
+    it.each([
+        ["normal", {}, { columns: 12, rows: 3, min_columns: 9, max_columns: 12, min_rows: 3, max_rows: 3 }],
+        ["compact", {}, { columns: 6, rows: 2, min_columns: 6, max_columns: 9, min_rows: 2, max_rows: 2 }],
+        ["upright", {}, { columns: 4, rows: 4, min_columns: 4, max_columns: 5, min_rows: 4, max_rows: 4 }],
+        ["normal", { show_advice: false }, { columns: 12, rows: 2, min_columns: 9, max_columns: 12, min_rows: 2, max_rows: 2 }],
+        ["compact", { show_advice: false }, { columns: 6, rows: 1, min_columns: 6, max_columns: 9, min_rows: 1, max_rows: 1 }],
+    ])("has one height in rows and its layout's own widths, in the %s layout with %o", async (layout, config, options) => {
+        expect((await card(hass(), { layout, ...config } as never)).getGridOptions()).toEqual(options);
     });
 
     it.each([
-        ["automatic rows in a sections view", "grid", { grid_options: { rows: "auto" } }, "height: 312px"],
-        ["the older layout options' automatic rows in a sections view", "grid", { layout_options: { grid_rows: "auto" } }, "height: 312px"],
-        ["no rows given in a sections view", "grid", {}, "height: 312px"],
-        ["a number of rows in a sections view", "grid", { grid_options: { rows: 3 } }, ""],
-        ["a masonry view", undefined, { grid_options: { rows: "auto" } }, ""],
-    ])("is as tall as its own rows with %s, and otherwise fills the space it gets", async (_name, layout, extra, height) => {
-        const element = document.createElement("compact-uv-index-card") as CompactUvIndexCard;
-        element.setConfig({
-            type: "custom:compact-uv-index-card",
-            entity: UV,
+        ["a row for the peaks and for each chart", "normal", everything, 6],
+        ["a chart's own rows", "normal", { ...everything, daily_chart_rows: 3, hourly_chart_rows: 2 }, 9],
+        ["half rows summed and rounded up", "compact", { ...everything, daily_chart_rows: 0.5, hourly_chart_rows: 0.5 }, 4],
+        ["half a row and a whole one as two", "upright", { ...everything, daily_chart_rows: 0.5 }, 7],
+        ["half a row as a whole one in the normal layout", "normal", { ...everything, daily_chart_rows: 0.5, hourly_chart_rows: 0.5 }, 6],
+        ["a chart in pixels by its height and its gap", "normal", { ...everything, daily_chart_height: 54, hourly_chart_height: 54 }, 6],
+        ["a chart in pixels over its rows", "normal", { ...everything, daily_chart_rows: 3, daily_chart_height: 54 }, 6],
+        [
+            "a tall chart in pixels as the rows it reaches",
+            "normal",
+            { ...everything, show_hourly_chart: false, daily_chart_height: 120 },
+            7,
+        ],
+    ])("adds %s", async (_name, layout, config, rows) => {
+        expect((await card(hass(), { layout, ...config } as never)).getGridOptions().rows).toBe(rows);
+    });
+
+    it.each([
+        ["a sections view", "grid", {}, "height: 248px", "flex: 1 1 0"],
+        ["a sections view with automatic rows", "grid", { grid_options: { rows: "auto" } }, "height: 248px", "flex: 1 1 0"],
+        ["a masonry view", undefined, {}, "height: 248px", "flex: 1 1 0"],
+        ["a sections view and a chart in pixels", "grid", { daily_chart_height: 70 }, "height: 312px", "flex: none; height: 70px"],
+        ["a masonry view and a chart in pixels", undefined, { daily_chart_height: 70 }, "height: auto", "flex: none; height: 70px"],
+    ])(
+        "takes its rows' height itself, or its parts' with a chart in pixels outside a sections view, in %s",
+        async (_name, layout, extra, height, chart) => {
+            const element = document.createElement("compact-uv-index-card") as CompactUvIndexCard;
+            element.setConfig({ type: "custom:compact-uv-index-card", entity: UV, show_daily_chart: true, ...extra } as never);
+            element.hass = hass();
+            element.layout = layout;
+            document.body.append(element);
+            await element.updateComplete;
+            const style = root(element).querySelector("ha-card")?.getAttribute("style") ?? "";
+            expect(style.split("; ").find((part) => part.startsWith("height")) ?? "").toBe(height);
+            expect(root(element).querySelector(".daily-chart")?.getAttribute("style")).toBe(chart);
+        },
+    );
+
+    it("gives a chart on rows its rows' own height beside one in pixels outside a sections view", async () => {
+        const element = await card(hass(), {
             show_daily_chart: true,
             show_hourly_chart: true,
-            ...extra,
-        } as never);
-        element.hass = hass();
-        element.layout = layout;
-        document.body.append(element);
-        await element.updateComplete;
-        const style = root(element).querySelector("ha-card")?.getAttribute("style") ?? "";
-        expect(style.split("; ").find((part) => part.startsWith("height")) ?? "").toBe(height);
+            hourly_chart_rows: 2,
+            daily_chart_height: 70,
+        });
+        expect(root(element).querySelector(".hourly-chart")?.getAttribute("style")).toBe("flex: none; height: 120px");
     });
 
-    it("leaves out the hourly chart first, then the daily one, the peaks and the advice, until the rest fits", () => {
-        const { content } = layout({ card: 200, content: () => 420 - hidden() * 60 });
-        fitCard(content);
-        expect([...content.classList]).toEqual(["hide-hourly-chart", "hide-daily-chart", "hide-extras", "hide-advice"]);
+    it("lets the gaps take the spare room only when no chart grows", async () => {
+        const loose = async (config: Partial<CompactUvIndexCardConfig>) =>
+            root(await card(hass(), config))
+                .querySelector(".content")
+                ?.classList.contains("loose");
+        expect(await loose({})).toBe(true);
+        expect(await loose({ show_daily_chart: true })).toBe(false);
+        expect(await loose({ show_daily_chart: true, daily_chart_height: 60 })).toBe(true);
     });
 
-    it("leaves out a part rather than squeeze the sun's figures out of their labels", () => {
-        const { content, gauge } = layout({ card: 200, content: () => 200, figures: () => (hidden() > 0 ? 80 : 60) });
-        fitCard(content);
-        expect([...content.classList]).toEqual(["hide-hourly-chart"]);
-        expect(gauge.classList.contains("short")).toBe(false);
+    it("refuses a layout, a chart's rows or a chart's height it can't use", () => {
+        const element = document.createElement("compact-uv-index-card") as CompactUvIndexCard;
+        const set = (config: Record<string, unknown>) => () =>
+            element.setConfig({ type: "custom:compact-uv-index-card", entity: UV, ...config } as never);
+        expect(set({ layout: "wide" })).toThrow();
+        expect(set({ daily_chart_rows: 4 })).toThrow();
+        expect(set({ hourly_chart_rows: 1.5 })).toThrow();
+        expect(set({ daily_chart_height: 0 })).toThrow();
+        expect(set({ hourly_chart_height: "60" })).toThrow();
+        expect(set({ layout: "upright", daily_chart_rows: 0.5, hourly_chart_height: 60 })).not.toThrow();
     });
 
-    it("drops the labels only when the card is too low for them", () => {
-        const low = layout({ card: 56, content: () => 56, figures: () => 40, need: 76 });
-        fitCard(low.content);
-        expect(low.gauge.classList.contains("short")).toBe(true);
-
-        const free = layout({ card: 60, content: () => 60, figures: () => 52, need: 52 });
-        fitCard(free.content);
-        expect(free.gauge.classList.contains("short")).toBe(false);
-        expect(free.content.classList.length).toBe(0);
-    });
-
-    it("makes the sun as wide as the height it gets", () => {
-        const { content, gauge } = layout({ card: 120, content: () => 120, figures: () => 104, gauge: 120 });
-        gauge.style.paddingTop = "8px";
-        gauge.style.paddingBottom = "8px";
-        fitCard(content);
-        expect(gauge.style.getPropertyValue("--sun-width")).toBe("104px");
-    });
-
-    it("puts the peaks one to a row only when one of them doesn't fit its column side by side", () => {
-        const peaks = (widths: number[]) => {
-            const content = document.createElement("div");
-            const extras = document.createElement("div");
-            extras.className = "extras";
-            for (const width of widths) {
-                const extra = document.createElement("span");
-                extra.className = "extra";
-                for (const name of ["label", "amount"]) {
-                    const text = document.createElement("span");
-                    text.className = name;
-                    // A column is 80 px side by side, the whole card's width one to a row.
-                    Object.defineProperty(text, "clientWidth", { get: () => (extras.classList.contains("stacked") ? 240 : 80) });
-                    Object.defineProperty(text, "scrollWidth", { get: () => width });
-                    extra.append(text);
-                }
-                extras.append(extra);
-            }
-            content.append(extras);
-            document.body.append(content);
-            return { content, extras };
+    /** A card's inside whose content is `needed(lines)` high when its advice is cut to that many lines. */
+    function inside(height: number, needed: (lines: number | undefined) => number, cut: boolean) {
+        const content = document.createElement("div");
+        content.innerHTML = `<div class="advice"><div class="line shown"><span class="cut"> Avoid the midday sun. </span></div></div>`;
+        const advice = content.querySelector<HTMLElement>(".advice") as HTMLElement;
+        const lines = () => {
+            const value = advice.style.getPropertyValue("--advice-lines");
+            return value === "" ? undefined : Number(value);
         };
+        Object.defineProperty(content, "clientHeight", { get: () => height });
+        Object.defineProperty(content, "scrollHeight", { get: () => needed(lines()) });
+        const shown = content.querySelector(".cut") as HTMLElement;
+        Object.defineProperty(shown, "clientHeight", { get: () => 18 });
+        Object.defineProperty(shown, "scrollHeight", { get: () => (cut ? 54 : 18) });
+        return { content, advice, lines };
+    }
 
-        const fitting = peaks([60, 80, 70]);
-        fitting.extras.classList.add("stacked");
-        fitCard(fitting.content);
-        expect(fitting.extras.classList.contains("stacked")).toBe(false);
+    it("leaves an advice that fits alone", () => {
+        const { content, advice, lines } = inside(184, () => 184, false);
+        advice.style.setProperty("--advice-lines", "2");
+        advice.title = "old";
+        fitAdvice(content);
+        expect(lines()).toBeUndefined();
+        expect(advice.hasAttribute("title")).toBe(false);
+    });
 
-        const long = peaks([60, 81, 70]);
-        fitCard(long.content);
-        expect(long.extras.classList.contains("stacked")).toBe(true);
-        expect(long.extras.style.height).toBe("");
+    it("cuts an advice too long for the card's rows line by line, with the whole text as its tooltip", () => {
+        const { content, advice, lines } = inside(184, (count) => 130 + (count ?? 5) * 18, true);
+        fitAdvice(content);
+        expect(lines()).toBe(3);
+        expect(advice.title).toBe("Avoid the midday sun.");
     });
 });
 
@@ -453,8 +435,8 @@ describe("tapping, holding and double tapping", () => {
 describe("what the recorder adds", () => {
     const thirtyDays = (peak: number) => Array.from({ length: 30 }, (_, ago) => (ago === 10 ? peak : ago === 3 ? 4.8 : 1));
     const extras = (element: CompactUvIndexCard) =>
-        [...root(element).querySelectorAll(".extra")].map(
-            (node) => `${node.querySelector(".long")?.textContent} ${node.querySelector(".amount")?.textContent}`,
+        [...root(element).querySelectorAll(".past")].map(
+            (node) => `${node.querySelector(".name")?.textContent} ${node.querySelector("b")?.textContent}`,
         );
 
     it("shows the peak of yesterday and of the last 7 and 30 days, today's from today's readings", async () => {
@@ -477,7 +459,7 @@ describe("what the recorder adds", () => {
 
     it("asks again after midnight rather than put today's peak on yesterday", async () => {
         const calls: Array<Record<string, unknown>> = [];
-        const yesterday = (element: CompactUvIndexCard) => root(element).querySelector(".extra .amount")?.textContent;
+        const yesterday = (element: CompactUvIndexCard) => root(element).querySelector(".past b")?.textContent;
         // Four minutes, well inside the refresh interval, so only the change of day can make it ask again.
         vi.setSystemTime(new Date(2026, 5, 22, 23, 58));
         const element = await card(hass("0", "en", { days: [6.2, 3], calls }), { show_yesterday: true });
@@ -508,7 +490,7 @@ describe("what the recorder adds", () => {
         await settled(element);
         await settled(element);
         expect(calls).toHaveLength(4);
-        expect(root(element).querySelector(".extra .amount")?.textContent).toBe("4.2");
+        expect(root(element).querySelector(".past b")?.textContent).toBe("4.2");
     });
 
     it("doesn't take a press on a chart for holding the card", async () => {
@@ -560,7 +542,7 @@ describe("what the recorder adds", () => {
     it("leaves the recent peaks empty for a sensor without statistics, rather than pass today's off as theirs", async () => {
         const element = await card(hass("5.4", "en", { points: [[1, 6.1]] }), { show_week: true, show_month: true });
         await settled(element);
-        const amounts = [...root(element).querySelectorAll(".extra .amount")].map((node) => node.textContent);
+        const amounts = [...root(element).querySelectorAll(".past b")].map((node) => node.textContent);
         expect(amounts).toEqual(["—", "—"]);
         expect(texts(element)[1]).toBe("6.1");
     });
@@ -586,23 +568,49 @@ describe("what the recorder adds", () => {
     });
 });
 
-describe("the narrowest card", () => {
-    it("has short names for the peaks and the charts beside the long ones", async () => {
-        const element = await card(hass("5.4", "fi", { days: [1, 2, 3, 4, 5, 6, 7, 8] }), {
-            show_yesterday: true,
-            show_week: true,
-            show_month: true,
-            show_daily_chart: true,
-            show_hourly_chart: true,
-        });
+describe("the layouts' texts", () => {
+    const everything = { show_yesterday: true, show_week: true, show_month: true, show_daily_chart: true, show_hourly_chart: true };
+    const names = (element: CompactUvIndexCard) => [...root(element).querySelectorAll(".past .name")].map((node) => node.textContent);
+    const chart = (element: CompactUvIndexCard, name: string) =>
+        root(element).querySelector(`.${name}-chart`) as HTMLElement & { heading: string; caption: boolean };
+
+    it("are the long ones in the normal layout, with the charts' headings inside the plots", async () => {
+        const element = await card(hass("5.4", "fi", { days: [1, 2, 3, 4, 5, 6, 7, 8] }), everything);
         await settled(element);
-        const names = (selector: string) => [...root(element).querySelectorAll(`.extra ${selector}`)].map((node) => node.textContent);
-        expect(names(".long")).toEqual(["Eilen", "7 päivää", "30 päivää"]);
-        expect(names(".brief")).toEqual(["1 pv", "7 pv", "30 pv"]);
-        const daily = root(element).querySelector(".daily-chart") as HTMLElement & { brief: string };
-        const hourly = root(element).querySelector(".hourly-chart") as HTMLElement & { brief: string };
-        expect(daily.brief).toBe("Huippu, 14 pv");
-        expect(hourly.brief).toBe("UV, 24 h");
-        expect(root(element).querySelector(".peak .inline-label")?.textContent?.trim()).toBe("Huippu");
+        expect(names(element)).toEqual(["Eilen", "7 päivää", "30 päivää"]);
+        expect(chart(element, "daily").heading).toBe("Päivän huippu, 14 pv");
+        expect(chart(element, "hourly").heading).toBe("UV-indeksi, 24 h");
+        expect(chart(element, "daily").caption).toBe(false);
+        expect(root(element).querySelector(".peak .name")?.textContent).toBe("Huippu tänään");
+        expect(root(element).querySelector(".label")?.textContent).toBe("UV-indeksi");
+    });
+
+    it("are the short ones in the compact layout, which has no label and no level name", async () => {
+        const element = await card(hass("5.4", "fi", { days: [1, 2, 3, 4, 5, 6, 7, 8] }), { ...everything, layout: "compact" });
+        await settled(element);
+        expect(names(element)).toEqual(["Eilen", "7 pv", "30 pv"]);
+        expect(chart(element, "daily").heading).toBe("Huippu, 14 pv");
+        expect(chart(element, "hourly").heading).toBe("UV, 24 h");
+        expect(chart(element, "hourly").caption).toBe(false);
+        expect(root(element).querySelector(".peak .name")?.textContent).toBe("Huippu");
+        expect(root(element).querySelector(".label")).toBeNull();
+        expect(root(element).querySelector(".level")).toBeNull();
+        expect(root(element).querySelector(".levels")).not.toBeNull();
+    });
+
+    it("are the short ones in the upright layout, with the charts' headings as captions under the plots", async () => {
+        const element = await card(hass("5.4", "fi", { days: [1, 2, 3, 4, 5, 6, 7, 8] }), { ...everything, layout: "upright" });
+        await settled(element);
+        expect(names(element)).toEqual(["Eilen", "7 pv", "30 pv"]);
+        expect(chart(element, "daily").caption).toBe(true);
+        expect(root(element).querySelector(".level")?.textContent).toBe("Kohtalainen");
+        expect(root(element).querySelector(".label")).toBeNull();
+    });
+
+    it("hold the peaks' and the charts' places with dashes and empty plots until the recorder has answered", async () => {
+        const element = await card({ ...hass(), callWS: () => new Promise(() => {}) }, everything);
+        expect([...root(element).querySelectorAll(".past b")].map((node) => node.textContent)).toEqual(["—", "—", "—"]);
+        expect(root(element).querySelector(".daily-chart")).not.toBeNull();
+        expect(root(element).querySelector(".hourly-chart")).not.toBeNull();
     });
 });

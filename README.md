@@ -1,7 +1,7 @@
 # Compact UV index card
 
-Home Assistant dashboard card that shows the UV index as a sun with a ray for each step, at any size a dashboard gives
-it.
+Home Assistant dashboard card that shows the UV index as a sun with a ray for each step, in three layouts from one row
+of a narrow card to a full section.
 
 [![GitHub Release][releases-shield]][releases] [![GitHub Release Date][release-date-shield]][releases] [![Downloads][downloads-shield]][releases] [![Marketplace][marketplace-shield]][marketplace] [![License][license-shield]](LICENSE)
 
@@ -22,16 +22,16 @@ the index beside it and the day's highest so far. Tapping it opens the sensor's 
   lit rays glow.
 - **The level** shows as five bars beside the index, one for each of the WHO's levels from low to extreme, and its
   name under the index.
-- **How to protect yourself**, from index 3 on: shade, clothing, a hat and sunscreen around midday, and from 8 on,
-  avoiding the midday sun altogether.
+- **Whether protection is needed**, in one sentence: none below index 3, protection around midday from 3 on, and from
+  8 on, avoiding the midday sun altogether.
 - **Recent days**, if you want them: the highest index of yesterday, and of the past week and the past month (the
   last 7 and 30 days).
 - **Two small charts**, if you want them: each day's highest index as bars, and the index over the last hours as a
-  line, both in their levels' colours. Dashed lines mark where the colour changes to the next level, labelled with
+  line, both in their levels' colours. Thin lines mark where the colour changes to the next level, labelled with
   the WHO's step, 3, 6, 8 or 11, as many as fit. Pointing at either chart, or touching it, shows the value there.
 
-It fits whatever space it is given. In a sections view it works at every width from a quarter of the section to all
-of it, and at one row or more. In a masonry view or a horizontal stack it is as tall as its contents need.
+Its options decide what it shows and how high it is, and it never drops a part because it was made smaller. See
+[Layouts and size](#layouts-and-size).
 
 [Compact rain gauge card](https://github.com/jesmak/compact-rain-gauge-card) is its sibling for rain, in the same
 form.
@@ -61,23 +61,30 @@ can also be written by hand.
 | -------------------- | ------- | ------------------------------------------------------------------ | --------------------------------- |
 | `type`               | string  | **Required.** `custom:compact-uv-index-card`                       |                                   |
 | `entity`             | string  | **Required.** The UV index now                                     |                                   |
+| `layout`             | string  | `normal`, `compact` or `upright`                                   | `normal`                          |
 | `language`           | string  | The card's own language, such as `fi`                              | Home Assistant's language         |
 | `animate_sun`        | boolean | Let the lit rays glow while the sun is up                          | `true`                            |
 | `show_level`         | boolean | Bars beside the index for its level, and the level's name under it | `true`                            |
-| `show_advice`        | boolean | How to protect yourself, from index 3 on                           | `true`                            |
+| `show_advice`        | boolean | Whether protection is needed, and of what kind                     | `true`                            |
 | `show_yesterday`     | boolean | Yesterday's highest index                                          | `false`                           |
 | `show_week`          | boolean | The highest index of the last 7 days                               | `false`                           |
 | `show_month`         | boolean | The highest index of the last 30 days                              | `false`                           |
 | `show_daily_chart`   | boolean | Each day's highest index, as bars                                  | `false`                           |
 | `daily_chart_days`   | number  | How many days the bars show, from 2 to 60                          | `14`                              |
+| `daily_chart_rows`   | number  | The bars' height in rows, `1`, `2`, `3` or `0.5`                   | `1`                               |
 | `show_hourly_chart`  | boolean | The index over the last hours, as a line                           | `false`                           |
 | `hourly_chart_hours` | number  | How many hours the line shows, from 1 to 168                       | `24`                              |
+| `hourly_chart_rows`  | number  | The line's height in rows, `1`, `2`, `3` or `0.5`                  | `1`                               |
 | `border_colour`      | string  | Any CSS colour for the sun's outline                               | the theme's secondary text colour |
 | `tap_action`         | object  | What a tap does, as for Home Assistant's own cards                 | `action: more-info`               |
 | `hold_action`        | object  | What holding it does                                               | none                              |
 | `double_tap_action`  | object  | What a double tap does                                             | none                              |
 
-A chart length that isn't a number, such as `a day`, shows an error instead of the card.
+A value the card can't use, such as a chart length of `a day` or a layout it doesn't have, shows an error instead of
+the card.
+
+Two more options are for YAML only, as they are for a dashboard fitted by the pixel, such as a wall panel:
+`daily_chart_height` and `hourly_chart_height` give a chart's height in pixels and win over its rows.
 
 ## What it shows
 
@@ -88,35 +95,51 @@ empty. The disc is empty at night too, when the index is 0.
 The levels and their colours are the WHO's, read on the index as the card shows it, rounded to a whole number. 2.6 is
 a 3, which is moderate, and so is 2.46, which shows as 2.5.
 
-| Index     | Level     | Rays lit  | Advice                     |
-| --------- | --------- | --------- | -------------------------- |
-| 0–2       | Low       | 0 to 2    | none                       |
-| 3–5       | Moderate  | 3 to 5    | Protect yourself at midday |
-| 6–7       | High      | 6 or 7    | Protect yourself at midday |
-| 8–10      | Very high | 8 to 10   | Avoid the midday sun       |
-| 11 and up | Extreme   | 11 or all | Avoid the midday sun       |
+| Index     | Level     | Rays lit  | Advice                         |
+| --------- | --------- | --------- | ------------------------------ |
+| 0–2       | Low       | 0 to 2    | No protection needed           |
+| 3–5       | Moderate  | 3 to 5    | Protect yourself around midday |
+| 6–7       | High      | 6 or 7    | Protect yourself around midday |
+| 8–10      | Very high | 8 to 10   | Avoid the midday sun           |
+| 11 and up | Extreme   | 11 or all | Avoid the midday sun           |
 
 A theme can change the colours with `--uv-index-low-color`, `--uv-index-moderate-color`, `--uv-index-high-color`,
 `--uv-index-very-high-color` and `--uv-index-extreme-color`.
 
-## Sizes
+## Layouts and size
 
-The card measures the space it gets and lays itself out to fit:
+The card has three layouts, and `layout` chooses one. It doesn't rearrange itself by the space it gets.
 
-| Space                                      | Layout                                                                   |
-| ------------------------------------------ | ------------------------------------------------------------------------ |
-| Wide enough for the figures beside the sun | The sun, and the index, its level and today's peak with labels beside it |
-| Plenty of width                            | The same, with larger figures                                            |
-| Narrow, such as a quarter of a section     | The sun above the figures, without labels                                |
-| Low, such as one row of a section          | A small sun, the figures beside it without labels                        |
+| Layout    | What it looks like                                                          | Columns | Rows for the sun |
+| --------- | --------------------------------------------------------------------------- | ------- | ---------------- |
+| `normal`  | The sun, and the index, its level and today's peak with labels beside it    | 9 to 12 | 2                |
+| `compact` | A small sun, the index and today's peak beside it, without the level's name | 6 to 9  | 1                |
+| `upright` | The sun above the index, the level and today's peak, for a narrow card      | 4 to 5  | 3                |
 
-The advice, the recent days and the charts go under the sun, across the card, the recent days and each chart on a tile
-of their own. In a sections view the card starts at half the width and three rows, with a row more for the recent
-days and for each chart, and can be resized down to a quarter of the width and one row. With its rows set to automatic
-it keeps that height, so it always fills whole rows. When it is too low for
-everything, the hourly chart is left out first, then the daily bars, then the recent days and last the advice, rather
-than squeezing the figures out of their labels. The figures are never cut short. When they need the room, the sun gets
-narrower. Otherwise it keeps its shape, growing with the card's height and shrinking with it.
+The card's height follows from its layout and from what it shows, and from nothing else. The advice adds a row, the
+recent days add a row, and each chart adds the rows it is set to. Half a row is for the compact and upright layouts,
+where two charts of half a row share one. The charts' rows are summed and rounded up, as the card always fills whole
+rows. In a sections view the rows can't be set by hand, and each layout can be as wide as the table says.
+
+A part the options turn on is always there. The advice keeps the room of its longest wording, so the card's parts stay
+where they are whatever the index. The charts take the room the other parts leave, so a chart of one row is a little
+higher on a wide card than on a narrow one. A text that doesn't fit is cut short, and an advice that is cut has its
+whole text as its tooltip.
+
+In a masonry view or a horizontal stack the card is as high as its rows would be in a sections view. With a chart's
+height given in pixels it is as high as its parts need there. In a sections view it still fills the whole rows that
+height comes to.
+
+## Upgrading from 1.x
+
+The card keeps its configuration, but it no longer lays itself out by its size:
+
+- It has the normal layout until `layout` says otherwise. A card that was narrow or one row high needs `upright` or
+  `compact` chosen for it, and a sections view widens it to its layout's least width.
+- Its rows in a sections view come from its options, so rows set by hand are no longer followed.
+- It shows every part its options turn on, where it used to leave parts out when it was too low for them.
+- The advice shows at every level, with a text of its own for an index below 3. `show_advice: false` turns it off.
+- The advice is one sentence. A translation that still has the longer texts is cut to the room the card has.
 
 ## Examples
 
@@ -178,6 +201,7 @@ is the file the Marketplace installs and is committed to the repository.
 | `src/compact-uv-index-card.ts` | The card itself, its layouts, and asking for the history         |
 | `src/sun.ts`                   | Drawing the sun and its rays                                     |
 | `src/levels.ts`                | The WHO's levels, their colours and their advice                 |
+| `src/size.ts`                  | The card's rows, from its layout and what it shows               |
 | `src/chart.ts`                 | The small charts and their bubbles                               |
 | `src/history.ts`               | Reading the recorder for the peaks of past days and the readings |
 | `src/gauge.ts`                 | Reading the sensor and writing the index                         |

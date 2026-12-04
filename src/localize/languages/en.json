@@ -5,10 +5,12 @@
         "invalid_configuration": "Choose a UV index sensor for the card",
         "invalid_hourly_chart_hours": "Hours in the index chart must be a number",
         "invalid_daily_chart_days": "Days in the bars must be a number",
+        "invalid_layout": "The layout must be normal, compact or upright",
+        "invalid_chart_rows": "A chart's rows must be 0.5, 1, 2 or 3",
+        "invalid_chart_height": "A chart's height must be a number of pixels above zero",
         "no_entity": "Sensor not found:",
         "no_sensor": "No UV index sensor yet. Choose one in the card's settings.",
         "index": "UV index",
-        "index_short": "UV",
         "peak": "Today's peak",
         "peak_short": "Peak",
         "yesterday": "Yesterday",
@@ -30,12 +32,18 @@
         "extreme": "Extreme"
     },
     "advice": {
-        "protect": "Protect yourself around midday. Shade, clothing, a hat and sunscreen.",
-        "avoid": "Avoid the midday sun. Seek shade, and wear clothing, a hat and sunscreen."
+        "none": "No protection needed.",
+        "protect": "Protect yourself around midday.",
+        "avoid": "Avoid the midday sun."
     },
     "editor": {
         "entity": "UV index sensor",
         "entity_helper": "The UV index now.",
+        "layout": "Layout",
+        "layout_helper": "Each layout has its own widths. The card's height follows from the layout and from what it shows.",
+        "layout_normal": "Normal, the sun beside labelled figures",
+        "layout_compact": "Compact, a small sun on one row",
+        "layout_upright": "Upright, the sun above the figures",
         "border_colour": "Outline colour",
         "language": "Language",
         "language_helper": "Home Assistant's language when left empty.",
@@ -49,15 +57,18 @@
         "show_level": "Level",
         "show_level_helper": "Bars beside the index and the level's name under it, from low to extreme.",
         "show_advice": "Protection advice",
-        "show_advice_helper": "How to protect yourself, from index 3 up.",
+        "show_advice_helper": "Whether protection is needed, and of what kind.",
         "show_yesterday": "Yesterday's peak",
         "show_week": "Peak of the last 7 days",
         "show_month": "Peak of the last 30 days",
         "charts": "Charts",
         "show_daily_chart": "Daily peak bars",
         "daily_chart_days": "Days in the bars",
+        "daily_chart_rows": "Rows for the bars",
         "show_hourly_chart": "Index chart",
         "hourly_chart_hours": "Hours in the index chart",
-        "hourly_chart_hours_helper": "Up to 168, a week. The recorder keeps the history for ten days by default."
+        "hourly_chart_hours_helper": "Up to 168, a week. The recorder keeps the history for ten days by default.",
+        "hourly_chart_rows": "Rows for the index chart",
+        "hourly_chart_rows_helper": "A chart's height in the rows of a sections view. Half a row is for the compact and upright layouts."
     }
 }
