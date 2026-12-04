@@ -54,9 +54,7 @@
             "card": {
                 "type": "custom:compact-uv-index-card",
                 "entity": "sensor.example_uv_index",
-                "show_yesterday": true,
-                "show_week": true,
-                "show_month": true,
+                "show_peaks": true,
                 "show_daily_chart": true
             }
         },

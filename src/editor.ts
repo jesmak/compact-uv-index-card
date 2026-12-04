@@ -1,5 +1,5 @@
 /**
- * The card's visual editor: the UV sensor, the layout, the language, what the card shows, its charts, and what
+ * The card's visual editor: the UV sensor, the layout, what the card shows, its charts, and what
  * tapping it does. A chart's own settings are offered only while the chart is shown. Home Assistant's own form draws
  * it, so the card bundles no form components.
  */
@@ -9,7 +9,7 @@ import { customElement, property, state } from "lit/decorators.js";
 
 import type { HomeAssistant } from "./hass";
 import { MAX_HOURLY_CHART_HOURS } from "./history";
-import { LANGUAGE_CODES, browserLanguage, translate } from "./localize/localize";
+import { browserLanguage, translate } from "./localize/localize";
 import { LAYOUTS } from "./size";
 import { CHART_ROWS, DEFAULTS, checkOptions, layoutOf } from "./types";
 import type { CompactUvIndexCardConfig } from "./types";
@@ -22,16 +22,7 @@ interface SchemaEntry {
 type FormData = Record<string, unknown>;
 
 /** Keys that are left out of the configuration when they are emptied, so it stays short. */
-const OPTIONAL = ["border_colour", "language", "daily_chart_days", "hourly_chart_hours"] as const;
-
-function languageName(code: string, viewer: string): string {
-    try {
-        const name = new Intl.DisplayNames([viewer], { type: "language" }).of(code);
-        return name ? name.charAt(0).toUpperCase() + name.slice(1) : code;
-    } catch {
-        return code;
-    }
-}
+const OPTIONAL = ["border_colour", "daily_chart_days", "hourly_chart_hours"] as const;
 
 /** The options that are a chart's rows. The form holds them as texts, as its dropdown does, and the configuration as numbers. */
 const ROWS = ["daily_chart_rows", "hourly_chart_rows"] as const;
@@ -40,8 +31,10 @@ function schema(viewer: string, data: FormData) {
     const toggle = (name: string) => ({ name, selector: { boolean: {} } });
     const number = new Intl.NumberFormat(viewer);
     // Half a row is for the compact and upright layouts.
+    // Required, as a dropdown that may be left empty gets a button to clear it, and there is nothing to clear to.
     const rows = (name: string) => ({
         name,
+        required: true,
         selector: {
             select: {
                 mode: "dropdown",
@@ -56,6 +49,7 @@ function schema(viewer: string, data: FormData) {
         { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
         {
             name: "layout",
+            required: true,
             selector: {
                 select: {
                     mode: "dropdown",
@@ -64,62 +58,40 @@ function schema(viewer: string, data: FormData) {
             },
         },
         {
-            name: "language",
-            selector: {
-                select: {
-                    mode: "dropdown",
-                    options: LANGUAGE_CODES.map((code) => ({ value: code, label: languageName(code, viewer) })),
-                },
-            },
-        },
-        {
             type: "expandable",
             name: "display",
             flatten: true,
             schema: [
-                {
-                    type: "grid",
-                    name: "",
-                    schema: [
-                        toggle("animate_sun"),
-                        toggle("show_level"),
-                        toggle("show_advice"),
-                        toggle("show_yesterday"),
-                        toggle("show_week"),
-                        toggle("show_month"),
-                    ],
-                },
+                toggle("animate_sun"),
+                toggle("show_level"),
+                toggle("show_advice"),
+                toggle("show_peaks"),
                 { name: "border_colour", selector: { text: {} } },
             ],
         },
+        // Each chart's own settings come right under its toggle, and only while the chart is shown.
         {
             type: "expandable",
             name: "charts",
             flatten: true,
             schema: [
-                {
-                    type: "grid",
-                    name: "",
-                    schema: [
-                        toggle("show_daily_chart"),
-                        toggle("show_hourly_chart"),
-                        ...(data.show_daily_chart
-                            ? [
-                                  { name: "daily_chart_days", selector: { number: { min: 2, max: 60, step: 1, mode: "box" } } },
-                                  rows("daily_chart_rows"),
-                              ]
-                            : []),
-                        ...(data.show_hourly_chart
-                            ? [
-                                  {
-                                      name: "hourly_chart_hours",
-                                      selector: { number: { min: 1, max: MAX_HOURLY_CHART_HOURS, step: 1, mode: "box" } },
-                                  },
-                                  rows("hourly_chart_rows"),
-                              ]
-                            : []),
-                    ],
-                },
+                toggle("show_daily_chart"),
+                ...(data.show_daily_chart
+                    ? [
+                          { name: "daily_chart_days", selector: { number: { min: 2, max: 60, step: 1, mode: "box" } } },
+                          rows("daily_chart_rows"),
+                      ]
+                    : []),
+                toggle("show_hourly_chart"),
+                ...(data.show_hourly_chart
+                    ? [
+                          {
+                              name: "hourly_chart_hours",
+                              selector: { number: { min: 1, max: MAX_HOURLY_CHART_HOURS, step: 1, mode: "box" } },
+                          },
+                          rows("hourly_chart_rows"),
+                      ]
+                    : []),
             ],
         },
         {
@@ -213,7 +185,6 @@ export class CompactUvIndexCardEditor extends LitElement {
         return helper === key ? undefined : helper;
     }
 
-    /** The editor speaks the viewer's language, not the one chosen for the card. */
     private language(): string {
         return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();
     }
