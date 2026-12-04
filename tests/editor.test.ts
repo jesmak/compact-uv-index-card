@@ -46,6 +46,7 @@ describe("the editor", () => {
         expect(names(found.schema)).toEqual([
             "entity",
             "layout",
+            "show_header",
             "animate_sun",
             "show_level",
             "show_advice",
@@ -83,7 +84,7 @@ describe("the editor", () => {
         expect(JSON.stringify(both.schema)).not.toContain('"grid"');
     });
 
-    it("offers half a row for a chart only in the compact and upright layouts, and shows it as one in the normal one", async () => {
+    it("offers half a row for a chart in every layout", async () => {
         const rows = (found: Form) => {
             const entry = names(found.schema).includes("daily_chart_rows")
                 ? (JSON.parse(JSON.stringify(found.schema)) as Array<Record<string, unknown>>)
@@ -95,15 +96,34 @@ describe("the editor", () => {
             };
             return select.selector.select.options.map((option) => option.value);
         };
-        expect(rows(form(await editor({ show_daily_chart: true })))).toEqual(["1", "2", "3"]);
+        expect(rows(form(await editor({ show_daily_chart: true })))).toEqual(["0.5", "1", "2", "3"]);
         expect(rows(form(await editor({ show_daily_chart: true, layout: "compact" })))).toEqual(["0.5", "1", "2", "3"]);
         expect(
             formData({ type: "custom:compact-uv-index-card", entity: "sensor.uv", daily_chart_rows: 0.5 } as never).daily_chart_rows,
-        ).toBe("1");
-        expect(
-            formData({ type: "custom:compact-uv-index-card", entity: "sensor.uv", layout: "upright", daily_chart_rows: 0.5 } as never)
-                .daily_chart_rows,
         ).toBe("0.5");
+    });
+
+    it("offers the header's title and icon only while the header is shown", async () => {
+        expect(names(form(await editor()).schema)).not.toContain("title");
+        const shown = names(form(await editor({ show_header: true })).schema);
+        expect(shown.slice(shown.indexOf("show_header"), shown.indexOf("animate_sun"))).toEqual([
+            "show_header",
+            "title",
+            "show_icon",
+            "icon",
+        ]);
+        expect(names(form(await editor({ show_header: true, show_icon: false })).schema)).not.toContain("icon");
+    });
+
+    it("leaves an emptied title or icon out, and keeps a blank title, which asks for none", async () => {
+        const element = await editor({ show_header: true });
+        const changes: CompactUvIndexCardConfig[] = [];
+        element.addEventListener("config-changed", (event) => {
+            changes.push((event as CustomEvent<{ config: CompactUvIndexCardConfig }>).detail.config);
+        });
+        const data = formData({ type: "custom:compact-uv-index-card", entity: "sensor.uv", show_header: true } as never);
+        form(element).dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...data, title: " ", icon: "" } } }));
+        expect(changes).toEqual([{ type: "custom:compact-uv-index-card", entity: "sensor.uv", show_header: true, title: " " }]);
     });
 
     it("leaves defaults and emptied options out of the configuration", async () => {

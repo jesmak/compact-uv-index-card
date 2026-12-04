@@ -249,6 +249,41 @@ describe("the level", () => {
     });
 });
 
+describe("the header", () => {
+    const header = (element: CompactUvIndexCard) => root(element).querySelector(".header");
+    const icon = (element: CompactUvIndexCard) => (header(element)?.querySelector("ha-icon") as { icon?: string } | null)?.icon;
+
+    it("is left out unless it is asked for, and the index is then named above its number", async () => {
+        const element = await card(hass("5.4", "en"));
+        expect(header(element)).toBeNull();
+        expect(root(element).querySelector(".label")?.textContent).toBe("UV index");
+        expect(root(element).querySelector(".unit")).toBeNull();
+    });
+
+    it("has the card's own title and icon when none are given, and names the index after its number", async () => {
+        const element = await card(hass("5.4", "en"), { show_header: true });
+        expect(header(element)?.querySelector(".title")?.textContent).toBe("UV index");
+        expect(icon(element)).toBe("mdi:weather-sunny");
+        expect(root(element).querySelector(".label")).toBeNull();
+        expect(root(element).querySelector(".unit")?.textContent).toBe("UVI");
+        expect(texts(element)[0]).toBe("5.4");
+    });
+
+    it("takes a title and an icon of its own, and has neither with a blank title and the icon turned off", async () => {
+        const own = await card(hass("5.4", "en"), { show_header: true, title: "Sun", icon: "mdi:beach" });
+        expect(header(own)?.querySelector(".title")?.textContent).toBe("Sun");
+        expect(icon(own)).toBe("mdi:beach");
+        const blank = await card(hass("5.4", "en"), { show_header: true, title: " ", show_icon: false });
+        expect(header(blank)?.querySelector(".title")?.textContent).toBe("");
+        expect(header(blank)?.querySelector(".badge")).toBeNull();
+    });
+
+    it("names the index after its number only in the normal layout", async () => {
+        const element = await card(hass("5.4", "en"), { show_header: true, layout: "compact" });
+        expect(root(element).querySelector(".unit")).toBeNull();
+    });
+});
+
 describe("the size of the card", () => {
     const everything = { show_peaks: true, show_daily_chart: true, show_hourly_chart: true };
 
@@ -267,7 +302,8 @@ describe("the size of the card", () => {
         ["a chart's own rows", "normal", { ...everything, daily_chart_rows: 3, hourly_chart_rows: 2 }, 9],
         ["half rows summed and rounded up", "compact", { ...everything, daily_chart_rows: 0.5, hourly_chart_rows: 0.5 }, 4],
         ["half a row and a whole one as two", "upright", { ...everything, daily_chart_rows: 0.5 }, 7],
-        ["half a row as a whole one in the normal layout", "normal", { ...everything, daily_chart_rows: 0.5, hourly_chart_rows: 0.5 }, 6],
+        ["half rows in the normal layout too", "normal", { ...everything, daily_chart_rows: 0.5, hourly_chart_rows: 0.5 }, 5],
+        ["a header as one more row", "compact", { ...everything, show_header: true }, 6],
         ["a chart in pixels by its height and its gap", "normal", { ...everything, daily_chart_height: 54, hourly_chart_height: 54 }, 6],
         ["a chart in pixels over its rows", "normal", { ...everything, daily_chart_rows: 3, daily_chart_height: 54 }, 6],
         [

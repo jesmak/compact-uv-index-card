@@ -1093,6 +1093,7 @@ var en_default = {
     no_entity: "Sensor not found:",
     no_sensor: "No UV index sensor is set. Choose one in the card's settings.",
     index: "UV index",
+    index_unit: "UVI",
     peak: "Today's peak",
     peak_short: "Peak",
     yesterday: "Yesterday",
@@ -1132,6 +1133,10 @@ var en_default = {
     hold_action: "Hold",
     double_tap_action: "Double tap",
     display: "Display",
+    show_header: "Header",
+    title: "Title",
+    show_icon: "Header icon",
+    icon: "Icon",
     animate_sun: "Animate the sun",
     animate_sun_helper: "The sun's rays glow while the sun is up.",
     show_level: "UV level",
@@ -1164,6 +1169,7 @@ var fi_default = {
     no_entity: "Anturia ei l\xF6ydy:",
     no_sensor: "UV-indeksin anturia ei ole asetettu. Valitse anturi kortin asetuksista.",
     index: "UV-indeksi",
+    index_unit: "UVI",
     peak: "Huippu t\xE4n\xE4\xE4n",
     peak_short: "Huippu",
     yesterday: "Eilen",
@@ -1203,6 +1209,10 @@ var fi_default = {
     hold_action: "Pitk\xE4 painallus",
     double_tap_action: "Kaksoisnapautus",
     display: "N\xE4kym\xE4",
+    show_header: "Otsikkorivi",
+    title: "Otsikko",
+    show_icon: "Otsikon kuvake",
+    icon: "Kuvake",
     animate_sun: "Animoi aurinko",
     animate_sun_helper: "Auringon s\xE4teet hehkuvat, kun aurinko on ylh\xE4\xE4ll\xE4.",
     show_level: "UV-taso",
@@ -1319,7 +1329,7 @@ var ROW_GAP = 8;
 var PART_GAP = 10;
 var SUN_ROWS = { normal: 2, compact: 1, upright: 3 };
 function rowsOf(parts) {
-  const fixed = SUN_ROWS[parts.layout] + (parts.advice ? 1 : 0) + (parts.peaks ? 1 : 0);
+  const fixed = SUN_ROWS[parts.layout] + (parts.header ? 1 : 0) + (parts.advice ? 1 : 0) + (parts.peaks ? 1 : 0);
   const charts = parts.charts.reduce(
     (sum, chart) => sum + (chart.pixels === void 0 ? chart.rows : (chart.pixels + PART_GAP) / (ROW + ROW_GAP)),
     0
@@ -1336,6 +1346,8 @@ var DEFAULTS = {
   show_level: true,
   show_advice: true,
   show_peaks: false,
+  show_header: false,
+  show_icon: true,
   show_daily_chart: false,
   daily_chart_days: 14,
   daily_chart_rows: 1,
@@ -1379,7 +1391,8 @@ function option(config, key) {
 }
 
 // src/editor.ts
-var OPTIONAL = ["border_colour", "daily_chart_days", "hourly_chart_hours"];
+var OPTIONAL = ["border_colour", "icon", "daily_chart_days", "hourly_chart_hours"];
+var HEADER = ["title"];
 var ROWS = ["daily_chart_rows", "hourly_chart_rows"];
 function schema(viewer, data) {
   const toggle = (name) => ({ name, selector: { boolean: {} } });
@@ -1390,7 +1403,7 @@ function schema(viewer, data) {
     selector: {
       select: {
         mode: "dropdown",
-        options: CHART_ROWS.filter((count) => count >= 1 || data.layout !== "normal").map((count) => ({
+        options: CHART_ROWS.map((count) => ({
           value: String(count),
           label: number.format(count)
         }))
@@ -1414,6 +1427,12 @@ function schema(viewer, data) {
       name: "display",
       flatten: true,
       schema: [
+        toggle("show_header"),
+        ...data.show_header ? [
+          { name: "title", selector: { text: {} } },
+          toggle("show_icon"),
+          ...data.show_icon ? [{ name: "icon", selector: { icon: {} } }] : []
+        ] : [],
         toggle("animate_sun"),
         toggle("show_level"),
         toggle("show_advice"),
@@ -1457,7 +1476,7 @@ function schema(viewer, data) {
 function formData(config) {
   const data = { ...DEFAULTS, ...config, layout: layoutOf(config) };
   for (const key of ROWS) {
-    data[key] = String(data.layout === "normal" ? Math.max(Number(data[key]), 1) : data[key]);
+    data[key] = String(data[key]);
   }
   return data;
 }
@@ -1472,6 +1491,11 @@ function configOf(data) {
   for (const key of OPTIONAL) {
     const value = config[key];
     if (value === void 0 || value === null || String(value).trim() === "") {
+      delete config[key];
+    }
+  }
+  for (const key of HEADER) {
+    if (!config[key]) {
       delete config[key];
     }
   }
@@ -1659,6 +1683,7 @@ var TODAY_HOURS = 24;
 var CHART_FLOOR = 3;
 var COLUMNS = { normal: [9, 12, 12], compact: [6, 6, 9], upright: [4, 4, 5] };
 var ADVICE_LINES = 6;
+var HEADER_ICON = "mdi:weather-sunny";
 function fitAdvice(content) {
   const advice = content.querySelector(".advice");
   const shown = advice?.querySelector(".shown .cut");
@@ -1828,19 +1853,20 @@ var CompactUvIndexCard = class extends i4 {
     const config = this.config;
     return !!config && option(config, "show_peaks");
   }
-  /** A chart's height as the options give it. Half a row is a whole one in the normal layout. */
+  /** A chart's height as the options give it. */
   chartSize(chart) {
     const config = this.config;
     if (!config || !option(config, `show_${chart}_chart`)) {
       return void 0;
     }
     const rows = option(config, `${chart}_chart_rows`);
-    return { rows: layoutOf(config) === "normal" ? Math.max(rows, 1) : rows, pixels: config[`${chart}_chart_height`] };
+    return { rows, pixels: config[`${chart}_chart_height`] };
   }
   parts() {
     const config = this.config;
     return {
       layout: config ? layoutOf(config) : "normal",
+      header: !!config && option(config, "show_header"),
       advice: !!config && option(config, "show_advice"),
       peaks: this.showsPeaks(),
       charts: [this.chartSize("daily"), this.chartSize("hourly")].filter((size) => size !== void 0)
@@ -1900,7 +1926,9 @@ var CompactUvIndexCard = class extends i4 {
     const layout = layoutOf(config);
     const sizes = this.parts();
     const loose = sizes.charts.every((chart) => chart.pixels !== void 0);
+    const showHeader = option(config, "show_header");
     const parts = [
+      showHeader ? this.header() : A,
       b2`<div class="gauge">
                 <div class="sun">
                     <svg viewBox="0 0 ${SUN_SIZE} ${SUN_SIZE}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
@@ -1908,8 +1936,10 @@ var CompactUvIndexCard = class extends i4 {
                     </svg>
                 </div>
                 <div class="figures">
-                    ${layout === "normal" ? b2`<span class="label">${this.text("common.index")}</span>` : A}
-                    <span class="value">${now}${showLevel && level ? this.levelBars(level, levelText) : A}</span>
+                    ${layout === "normal" && !showHeader ? b2`<span class="label">${this.text("common.index")}</span>` : A}
+                    <span class="value"
+                        >${now}${layout === "normal" && showHeader ? b2`<span class="unit">${this.text("common.index_unit")}</span>` : A}${showLevel && level ? this.levelBars(level, levelText) : A}</span
+                    >
                     ${showLevel && level && layout !== "compact" ? b2`<span class="level" style="--level-color: ${colourOf(level)}">${levelText}</span>` : A}
                     <span class="peak"
                         ><span class="name">${this.text(layout === "compact" ? "common.peak_short" : "common.peak")}</span>
@@ -1963,6 +1993,15 @@ var CompactUvIndexCard = class extends i4 {
     return b2`<div class="advice">${ADVICE.map((advice) => line(advice, advice === shown))}</div>`;
   }
   /** Five bars of rising height, one for each level, as many lit as the level reaches, each in its colour. */
+  /** The header's title and icon, the card's own when the options are left out. A blank title is no title. */
+  header() {
+    const title = this.config?.title ? this.config.title.trim() : this.text("common.index");
+    const icon = this.config && option(this.config, "show_icon") ? this.config.icon?.trim() || HEADER_ICON : "";
+    return b2`<div class="header">
+            ${icon ? b2`<span class="badge"><ha-icon .icon=${icon}></ha-icon></span>` : A}
+            <span class="title">${title}</span>
+        </div>`;
+  }
   levelBars(level, text) {
     const reached = LEVELS.indexOf(level);
     return b2`<span class="levels" title=${text} role="img" aria-label=${text}
@@ -2127,26 +2166,27 @@ var CompactUvIndexCard = class extends i4 {
 
             /*
              * The parts in a column, with a gap between each two and an edge above and below. The compact and upright
-             * layouts have less padding, which is what fits the compact one on a single row.
+             * layouts have less padding, as they are for narrow cards.
              */
             .content {
                 display: flex;
                 flex-direction: column;
                 height: 100%;
                 box-sizing: border-box;
-                padding: 12px 16px;
+                padding: 16px;
                 overflow: hidden;
                 --sun: 84px;
             }
             .content.compact,
             .content.upright {
-                padding: 7px 12px;
+                padding: 12px;
             }
+            /* A row less its padding is 32 px: the sun's height, and the two lines of text beside it. */
             .content.compact {
-                --sun: 36px;
+                --sun: 32px;
             }
             .content.upright {
-                --sun: 64px;
+                --sun: 56px;
             }
 
             .gap,
@@ -2165,6 +2205,43 @@ var CompactUvIndexCard = class extends i4 {
             }
             .loose .edge {
                 flex: 1 0 0;
+            }
+
+            /* The header row and its title, as on every card: 32 px high, the icon in a disc before the title. */
+            .header {
+                flex: none;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                height: 32px;
+                min-width: 0;
+            }
+            .title {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-size: 20px;
+                line-height: 24px;
+                font-weight: 400;
+                color: var(--primary-text-color);
+            }
+            /* Flex boxes without a line height: an inline icon's line box sits it below the disc's centre. */
+            .badge {
+                flex: none;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                line-height: 0;
+                width: 32px;
+                height: 32px;
+                border-radius: 50%;
+                background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+                color: var(--uv-index-outline-color, var(--state-icon-color, var(--secondary-text-color)));
+                --mdc-icon-size: 20px;
+            }
+            .badge ha-icon {
+                display: flex;
             }
 
             .gauge {
@@ -2256,9 +2333,20 @@ var CompactUvIndexCard = class extends i4 {
                 font-weight: 500;
                 color: var(--primary-text-color);
             }
+            /* With a header, the index is named after its number. */
+            .value .unit {
+                margin-inline-start: 4px;
+                font-size: 12px;
+                font-weight: 400;
+                color: var(--secondary-text-color);
+            }
             .compact .value {
                 font-size: 18px;
-                line-height: 22px;
+                line-height: 18px;
+            }
+            .compact .peak {
+                font-size: 12px;
+                line-height: 14px;
             }
 
             /*

@@ -18,10 +18,16 @@ export interface CompactUvIndexCardConfig extends LovelaceCardConfig {
     show_advice?: boolean;
     /** The highest index of yesterday, and of the last 7 and 30 days. Off by default. */
     show_peaks?: boolean;
+    show_header?: boolean;
+    /** The header's title. Left out, it is the card's own, and blank, there is none. */
+    title?: string;
+    show_icon?: boolean;
+    /** The header's icon. Left out, it is the card's own. */
+    icon?: string;
     /** Each day's highest index, as bars, over `daily_chart_days` days. Off by default. */
     show_daily_chart?: boolean;
     daily_chart_days?: number;
-    /** The chart's height in a sections view's rows: 1, 2 or 3, or 0.5 in the compact and upright layouts. */
+    /** The chart's height in a sections view's rows: 0.5, 1, 2 or 3. */
     daily_chart_rows?: number;
     /** The chart's height in pixels instead, for a dashboard fitted by the pixel. In YAML only. */
     daily_chart_height?: number;
@@ -42,6 +48,8 @@ export const DEFAULTS = {
     show_level: true,
     show_advice: true,
     show_peaks: false,
+    show_header: false,
+    show_icon: true,
     show_daily_chart: false,
     daily_chart_days: 14,
     daily_chart_rows: 1,
@@ -50,7 +58,7 @@ export const DEFAULTS = {
     hourly_chart_rows: 1,
 } as const;
 
-/** The rows a chart can have. Half a row is for the compact and upright layouts, and counts as one in the normal one. */
+/** The rows a chart can have. */
 export const CHART_ROWS = [0.5, 1, 2, 3];
 
 /**
