@@ -1,5 +1,5 @@
 /**
- * The card's visual editor: the UV sensor, the layout, what the card shows, its charts, and what
+ * The card's visual editor: the UV sensor, the layout, what the card shows, its header, its charts, and what
  * tapping it does. A chart's own settings are offered only while the chart is shown. Home Assistant's own form draws
  * it, so the card bundles no form components.
  */
@@ -22,7 +22,10 @@ interface SchemaEntry {
 type FormData = Record<string, unknown>;
 
 /** Keys that are left out of the configuration when they are emptied, so it stays short. */
-const OPTIONAL = ["border_colour", "daily_chart_days", "hourly_chart_hours"] as const;
+const OPTIONAL = ["border_colour", "icon", "daily_chart_days", "hourly_chart_hours"] as const;
+
+/** The header's title, where only an empty one is left out: a blank one is kept, as it asks for no title. */
+const HEADER = ["title"] as const;
 
 /** The options that are a chart's rows. The form holds them as texts, as its dropdown does, and the configuration as numbers. */
 const ROWS = ["daily_chart_rows", "hourly_chart_rows"] as const;
@@ -30,7 +33,6 @@ const ROWS = ["daily_chart_rows", "hourly_chart_rows"] as const;
 function schema(viewer: string, data: FormData) {
     const toggle = (name: string) => ({ name, selector: { boolean: {} } });
     const number = new Intl.NumberFormat(viewer);
-    // Half a row is for the compact and upright layouts.
     // Required, as a dropdown that may be left empty gets a button to clear it, and there is nothing to clear to.
     const rows = (name: string) => ({
         name,
@@ -38,7 +40,7 @@ function schema(viewer: string, data: FormData) {
         selector: {
             select: {
                 mode: "dropdown",
-                options: CHART_ROWS.filter((count) => count >= 1 || data.layout !== "normal").map((count) => ({
+                options: CHART_ROWS.map((count) => ({
                     value: String(count),
                     label: number.format(count),
                 })),
@@ -62,6 +64,14 @@ function schema(viewer: string, data: FormData) {
             name: "display",
             flatten: true,
             schema: [
+                toggle("show_header"),
+                ...(data.show_header
+                    ? [
+                          { name: "title", selector: { text: {} } },
+                          toggle("show_icon"),
+                          ...(data.show_icon ? [{ name: "icon", selector: { icon: {} } }] : []),
+                      ]
+                    : []),
                 toggle("animate_sun"),
                 toggle("show_level"),
                 toggle("show_advice"),
@@ -107,11 +117,11 @@ function schema(viewer: string, data: FormData) {
     ];
 }
 
-/** What the form shows for a configuration: the defaults filled in, and half a row as one in the normal layout. */
+/** What the form shows for a configuration: the defaults filled in, and a chart's rows as texts. */
 export function formData(config: CompactUvIndexCardConfig): FormData {
     const data: FormData = { ...DEFAULTS, ...config, layout: layoutOf(config) };
     for (const key of ROWS) {
-        data[key] = String(data.layout === "normal" ? Math.max(Number(data[key]), 1) : data[key]);
+        data[key] = String(data[key]);
     }
     return data;
 }
@@ -128,6 +138,11 @@ function configOf(data: FormData): CompactUvIndexCardConfig {
     for (const key of OPTIONAL) {
         const value = config[key];
         if (value === undefined || value === null || String(value).trim() === "") {
+            delete config[key];
+        }
+    }
+    for (const key of HEADER) {
+        if (!config[key]) {
             delete config[key];
         }
     }

@@ -64,6 +64,8 @@ const CHART_FLOOR = 3;
 const COLUMNS: Record<Layout, [number, number, number]> = { normal: [9, 12, 12], compact: [6, 6, 9], upright: [4, 4, 5] };
 /** The most lines an advice is tried at before it is cut shorter. */
 const ADVICE_LINES = 6;
+/** The header's icon when the configuration names none. */
+const HEADER_ICON = "mdi:weather-sunny";
 
 /**
  * Cuts the advice to the lines the card has room for, which only a translation longer than the card's rows needs, or
@@ -271,20 +273,21 @@ export class CompactUvIndexCard extends LitElement {
         return !!config && option(config, "show_peaks");
     }
 
-    /** A chart's height as the options give it. Half a row is a whole one in the normal layout. */
+    /** A chart's height as the options give it. */
     private chartSize(chart: "daily" | "hourly"): ChartSize | undefined {
         const config = this.config;
         if (!config || !option(config, `show_${chart}_chart`)) {
             return undefined;
         }
         const rows = option(config, `${chart}_chart_rows`);
-        return { rows: layoutOf(config) === "normal" ? Math.max(rows, 1) : rows, pixels: config[`${chart}_chart_height`] };
+        return { rows, pixels: config[`${chart}_chart_height`] };
     }
 
     private parts(): Parts {
         const config = this.config;
         return {
             layout: config ? layoutOf(config) : "normal",
+            header: !!config && option(config, "show_header"),
             advice: !!config && option(config, "show_advice"),
             peaks: this.showsPeaks(),
             charts: [this.chartSize("daily"), this.chartSize("hourly")].filter((size): size is ChartSize => size !== undefined),
@@ -351,7 +354,9 @@ export class CompactUvIndexCard extends LitElement {
         const sizes = this.parts();
         // Without a chart that grows, the parts are centred in the card and the gaps between them take up the slack.
         const loose = sizes.charts.every((chart) => chart.pixels !== undefined);
+        const showHeader = option(config, "show_header");
         const parts = [
+            showHeader ? this.header() : nothing,
             html`<div class="gauge">
                 <div class="sun">
                     <svg viewBox="0 0 ${SUN_SIZE} ${SUN_SIZE}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
@@ -359,8 +364,10 @@ export class CompactUvIndexCard extends LitElement {
                     </svg>
                 </div>
                 <div class="figures">
-                    ${layout === "normal" ? html`<span class="label">${this.text("common.index")}</span>` : nothing}
-                    <span class="value">${now}${showLevel && level ? this.levelBars(level, levelText) : nothing}</span>
+                    ${layout === "normal" && !showHeader ? html`<span class="label">${this.text("common.index")}</span>` : nothing}
+                    <span class="value"
+                        >${now}${layout === "normal" && showHeader ? html`<span class="unit">${this.text("common.index_unit")}</span>` : nothing}${showLevel && level ? this.levelBars(level, levelText) : nothing}</span
+                    >
                     ${
                         showLevel && level && layout !== "compact"
                             ? html`<span class="level" style="--level-color: ${colourOf(level)}">${levelText}</span>`
@@ -424,6 +431,16 @@ export class CompactUvIndexCard extends LitElement {
     }
 
     /** Five bars of rising height, one for each level, as many lit as the level reaches, each in its colour. */
+    /** The header's title and icon, the card's own when the options are left out. A blank title is no title. */
+    private header(): TemplateResult {
+        const title = this.config?.title ? this.config.title.trim() : this.text("common.index");
+        const icon = this.config && option(this.config, "show_icon") ? this.config.icon?.trim() || HEADER_ICON : "";
+        return html`<div class="header">
+            ${icon ? html`<span class="badge"><ha-icon .icon=${icon}></ha-icon></span>` : nothing}
+            <span class="title">${title}</span>
+        </div>`;
+    }
+
     private levelBars(level: Level, text: string): TemplateResult {
         const reached = LEVELS.indexOf(level);
         return html`<span class="levels" title=${text} role="img" aria-label=${text}
@@ -604,26 +621,27 @@ export class CompactUvIndexCard extends LitElement {
 
             /*
              * The parts in a column, with a gap between each two and an edge above and below. The compact and upright
-             * layouts have less padding, which is what fits the compact one on a single row.
+             * layouts have less padding, as they are for narrow cards.
              */
             .content {
                 display: flex;
                 flex-direction: column;
                 height: 100%;
                 box-sizing: border-box;
-                padding: 12px 16px;
+                padding: 16px;
                 overflow: hidden;
                 --sun: 84px;
             }
             .content.compact,
             .content.upright {
-                padding: 7px 12px;
+                padding: 12px;
             }
+            /* A row less its padding is 32 px: the sun's height, and the two lines of text beside it. */
             .content.compact {
-                --sun: 36px;
+                --sun: 32px;
             }
             .content.upright {
-                --sun: 64px;
+                --sun: 56px;
             }
 
             .gap,
@@ -642,6 +660,43 @@ export class CompactUvIndexCard extends LitElement {
             }
             .loose .edge {
                 flex: 1 0 0;
+            }
+
+            /* The header row and its title, as on every card: 32 px high, the icon in a disc before the title. */
+            .header {
+                flex: none;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                height: 32px;
+                min-width: 0;
+            }
+            .title {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-size: 20px;
+                line-height: 24px;
+                font-weight: 400;
+                color: var(--primary-text-color);
+            }
+            /* Flex boxes without a line height: an inline icon's line box sits it below the disc's centre. */
+            .badge {
+                flex: none;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                line-height: 0;
+                width: 32px;
+                height: 32px;
+                border-radius: 50%;
+                background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+                color: var(--uv-index-outline-color, var(--state-icon-color, var(--secondary-text-color)));
+                --mdc-icon-size: 20px;
+            }
+            .badge ha-icon {
+                display: flex;
             }
 
             .gauge {
@@ -733,9 +788,20 @@ export class CompactUvIndexCard extends LitElement {
                 font-weight: 500;
                 color: var(--primary-text-color);
             }
+            /* With a header, the index is named after its number. */
+            .value .unit {
+                margin-inline-start: 4px;
+                font-size: 12px;
+                font-weight: 400;
+                color: var(--secondary-text-color);
+            }
             .compact .value {
                 font-size: 18px;
-                line-height: 22px;
+                line-height: 18px;
+            }
+            .compact .peak {
+                font-size: 12px;
+                line-height: 14px;
             }
 
             /*

@@ -24,17 +24,18 @@ export interface ChartSize {
 
 export interface Parts {
     layout: Layout;
+    header: boolean;
     advice: boolean;
     peaks: boolean;
     charts: ChartSize[];
 }
 
 /**
- * The advice and the peaks take a row each. The charts' rows are summed and rounded up, so that half rows make whole
+ * The header, the advice and the peaks take a row each. The charts' rows are summed and rounded up, so that half rows make whole
  * ones, and a chart given in pixels counts by its height and the gap above it.
  */
 export function rowsOf(parts: Parts): number {
-    const fixed = SUN_ROWS[parts.layout] + (parts.advice ? 1 : 0) + (parts.peaks ? 1 : 0);
+    const fixed = SUN_ROWS[parts.layout] + (parts.header ? 1 : 0) + (parts.advice ? 1 : 0) + (parts.peaks ? 1 : 0);
     const charts = parts.charts.reduce(
         (sum, chart) => sum + (chart.pixels === undefined ? chart.rows : (chart.pixels + PART_GAP) / (ROW + ROW_GAP)),
         0,

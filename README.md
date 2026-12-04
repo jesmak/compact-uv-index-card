@@ -62,6 +62,10 @@ can also be written by hand.
 | `type`               | string  | **Required.** `custom:compact-uv-index-card`                       |                                   |
 | `entity`             | string  | **Required.** The UV index now                                     |                                   |
 | `layout`             | string  | `normal`, `compact` or `upright`                                   | `normal`                          |
+| `show_header`        | boolean | A header row with a title and an icon                              | `false`                           |
+| `title`              | string  | The header's title                                                 | UV index, in your language        |
+| `show_icon`          | boolean | An icon before the header's title                                  | `true`                            |
+| `icon`               | string  | The header's icon                                                  | `mdi:weather-sunny`               |
 | `animate_sun`        | boolean | Let the lit rays glow while the sun is up                          | `true`                            |
 | `show_level`         | boolean | Bars beside the index for its level, and the level's name under it | `true`                            |
 | `show_advice`        | boolean | Whether protection is needed, and of what kind                     | `true`                            |
@@ -72,7 +76,7 @@ can also be written by hand.
 | `show_hourly_chart`  | boolean | The index over the last hours, as a line                           | `false`                           |
 | `hourly_chart_hours` | number  | How many hours the line shows, from 1 to 168                       | `24`                              |
 | `hourly_chart_rows`  | number  | The line's height in rows, `1`, `2`, `3` or `0.5`                  | `1`                               |
-| `border_colour`      | string  | Any CSS colour for the sun's outline                               | the theme's secondary text colour |
+| `border_colour`      | string  | Any CSS colour for the sun's outline and the header's icon         | the theme's secondary text colour |
 | `tap_action`         | object  | What a tap does, as for Home Assistant's own cards                 | `action: more-info`               |
 | `hold_action`        | object  | What holding it does                                               | none                              |
 | `double_tap_action`  | object  | What a double tap does                                             | none                              |
@@ -113,10 +117,11 @@ The card has three layouts, and `layout` chooses one. It doesn't rearrange itsel
 | `compact` | A small sun, the index and today's peak beside it, without the level's name | 6 to 9  | 1                |
 | `upright` | The sun above the index, the level and today's peak, for a narrow card      | 4 to 5  | 3                |
 
-The card's height follows from its layout and from what it shows, and from nothing else. The advice adds a row, the
-recent days add a row, and each chart adds the rows it is set to. Half a row is for the compact and upright layouts,
-where two charts of half a row share one. The charts' rows are summed and rounded up, as the card always fills whole
-rows. In a sections view the rows can't be set by hand, and each layout can be as wide as the table says.
+The card's height follows from its layout and from what it shows, and from nothing else. The header adds a row, the
+advice adds a row, the recent days add a row, and each chart adds the rows it is set to. Two charts of half a row
+share one row. The charts' rows are summed and rounded up, as the card always fills whole rows. With a header, the
+normal layout names the index after its number, as UVI, where it otherwise has UV index above it. In a sections view
+the rows can't be set by hand, and each layout can be as wide as the table says.
 
 A part the options turn on is always there. The advice keeps the room of its longest wording, so the card's parts stay
 where they are whatever the index. The charts take the room the other parts leave, so a chart of one row is a little
