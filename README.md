@@ -184,6 +184,17 @@ language alone (`pt.json`), and then to English. Nothing else needs changing. Th
 it when Home Assistant is set to that language. A text left out falls back to English. Texts ending in `_short` are
 what the compact and upright layouts show in place of the longer ones, so keep them brief.
 
+| Language | State         |
+| -------- | ------------- |
+| English  | Up to date    |
+| Finnish  | Up to date    |
+| French   | Matches 1.1.3 |
+
+A language that is up to date has every text of the latest release. One that matches an older version was complete
+for that version, and shows the texts added or changed since then in English, or as they were. A translation is
+accepted when it has every text `en.json` has, and it brings its language up to date. The table is updated at each
+release, so leave it as it is in a pull request.
+
 ## Development
 
 Requires Node 22.13 or newer.
