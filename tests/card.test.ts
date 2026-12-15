@@ -135,6 +135,8 @@ describe("the gauge", () => {
     it("says so when the sensor isn't there", async () => {
         const element = await card(hass(), { entity: "sensor.gone" });
         expect(root(element).querySelector(".missing")?.textContent).toContain("sensor.gone");
+        // As high as the card is with its sensor, so nothing around it moves.
+        expect(root(element).querySelector("ha-card")?.getAttribute("style")).toBe("height: 184px");
     });
 
     it("shows its picker stub with no UV index sensor as a hint, and asks for no history", async () => {
@@ -250,7 +252,7 @@ describe("the level", () => {
 });
 
 describe("the header", () => {
-    const header = (element: CompactUvIndexCard) => root(element).querySelector(".header");
+    const header = (element: CompactUvIndexCard) => root(element).querySelector(".look-header");
     const icon = (element: CompactUvIndexCard) => (header(element)?.querySelector("ha-icon") as { icon?: string } | null)?.icon;
 
     it("is left out unless it is asked for, and the index is then named above its number", async () => {
@@ -260,22 +262,34 @@ describe("the header", () => {
         expect(root(element).querySelector(".unit")).toBeNull();
     });
 
-    it("has the card's own title and icon when none are given, and names the index after its number", async () => {
+    it("has the card's own title and no icon when none are given, and names the index after its number", async () => {
         const element = await card(hass("5.4", "en"), { show_header: true });
-        expect(header(element)?.querySelector(".title")?.textContent).toBe("UV index");
-        expect(icon(element)).toBe("mdi:weather-sunny");
+        expect(header(element)?.querySelector(".look-title")?.textContent).toBe("UV index");
+        expect(header(element)?.querySelector(".look-disc")).toBeNull();
         expect(root(element).querySelector(".label")).toBeNull();
         expect(root(element).querySelector(".unit")?.textContent).toBe("UVI");
         expect(texts(element)[0]).toBe("5.4");
     });
 
-    it("takes a title and an icon of its own, and has neither with a blank title and the icon turned off", async () => {
+    it("takes a title and an icon of its own, and only the icon with a blank title", async () => {
         const own = await card(hass("5.4", "en"), { show_header: true, title: "Sun", icon: "mdi:beach" });
-        expect(header(own)?.querySelector(".title")?.textContent).toBe("Sun");
+        expect(header(own)?.querySelector(".look-title")?.textContent).toBe("Sun");
         expect(icon(own)).toBe("mdi:beach");
-        const blank = await card(hass("5.4", "en"), { show_header: true, title: " ", show_icon: false });
-        expect(header(blank)?.querySelector(".title")?.textContent).toBe("");
-        expect(header(blank)?.querySelector(".badge")).toBeNull();
+        const blank = await card(hass("5.4", "en"), { show_header: true, title: " ", icon: "mdi:beach" });
+        expect(header(blank)?.querySelector(".look-title")).toBeNull();
+        expect(icon(blank)).toBe("mdi:beach");
+    });
+
+    it("shows a title given as a bare number", async () => {
+        const element = await card(hass("5.4", "en"), { show_header: true, title: 2026 } as never);
+        expect(header(element)?.querySelector(".look-title")?.textContent).toBe("2026");
+    });
+
+    it("is left out, its row too, with a blank title and no icon", async () => {
+        const element = await card(hass("5.4", "en"), { show_header: true, title: " " });
+        expect(header(element)).toBeNull();
+        expect(element.getGridOptions().rows).toBe(3);
+        expect(root(element).querySelector(".label")?.textContent).toBe("UV index");
     });
 
     it("names the index after its number only in the normal layout", async () => {
@@ -409,7 +423,7 @@ describe("tapping, holding and double tapping", () => {
         element.addEventListener("hass-action", (event) => {
             actions.push((event as CustomEvent<{ action: string }>).detail.action);
         });
-    const cardOf = (element: CompactUvIndexCard) => root(element).querySelector("ha-card") as HTMLElement;
+    const part = (element: CompactUvIndexCard, name = "gauge") => root(element).querySelector(`.${name}`) as HTMLElement;
 
     beforeEach(() => {
         actions = [];
@@ -422,47 +436,59 @@ describe("tapping, holding and double tapping", () => {
         element.addEventListener("hass-action", (event) => {
             detail = (event as CustomEvent).detail;
         });
-        cardOf(element).click();
+        part(element).click();
         expect(detail.config?.entity).toBe(UV);
     });
 
-    it("is a button that the keyboard can press", async () => {
-        const element = await card(hass());
+    it("has the sun with its figures, the advice and the peaks as buttons that the keyboard can press", async () => {
+        const element = await card(hass(), { show_peaks: true });
         listen(element);
-        const haCard = cardOf(element);
-        expect(haCard.getAttribute("role")).toBe("button");
-        expect(haCard.getAttribute("tabindex")).toBe("0");
-        haCard.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-        expect(actions).toEqual(["tap"]);
+        for (const name of ["gauge", "advice", "peaks"]) {
+            expect(part(element, name).getAttribute("role")).toBe("button");
+            expect(part(element, name).getAttribute("tabindex")).toBe("0");
+            part(element, name).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+        }
+        expect(actions).toEqual(["tap", "tap", "tap"]);
+        expect(part(element).getAttribute("aria-label")).toBe("UV index 5.4, Moderate, Today's peak —");
+        expect(part(element, "advice").getAttribute("aria-label")).toBe("Protect yourself around midday.");
+        expect(root(element).querySelector("ha-card")?.hasAttribute("role")).toBe(false);
     });
 
-    it("is no button when tapping does nothing", async () => {
-        const haCard = cardOf(await card(hass(), { tap_action: { action: "none" } }));
-        expect(haCard.hasAttribute("role")).toBe(false);
-        expect(haCard.hasAttribute("tabindex")).toBe(false);
+    it("has no buttons when no gesture does anything, and has them for a hold alone", async () => {
+        const none = { action: "none" };
+        expect(part(await card(hass(), { tap_action: none })).hasAttribute("role")).toBe(false);
+        expect(part(await card(hass(), { tap_action: none, hold_action: { action: "more-info" } })).getAttribute("role")).toBe("button");
+    });
+
+    it("doesn't take a right-click for a hold", async () => {
+        const element = await card(hass(), { hold_action: { action: "more-info" } });
+        listen(element);
+        part(element).dispatchEvent(new PointerEvent("pointerdown", { button: 2 }));
+        vi.advanceTimersByTime(600);
+        expect(actions).toEqual([]);
     });
 
     it("tells a hold from a tap when it has a hold action", async () => {
         const element = await card(hass(), { hold_action: { action: "more-info" } });
         listen(element);
-        const haCard = cardOf(element);
-        haCard.dispatchEvent(new Event("pointerdown"));
+        const gauge = part(element);
+        gauge.dispatchEvent(new PointerEvent("pointerdown", { button: 0 }));
         vi.advanceTimersByTime(600);
-        haCard.dispatchEvent(new Event("pointerup"));
-        haCard.click();
+        gauge.dispatchEvent(new Event("pointerup"));
+        gauge.click();
         expect(actions).toEqual(["hold"]);
     });
 
     it("tells a double tap from two taps when it has a double tap action", async () => {
         const element = await card(hass(), { double_tap_action: { action: "toggle" } });
         listen(element);
-        const haCard = cardOf(element);
-        haCard.click();
-        haCard.click();
+        const gauge = part(element);
+        gauge.click();
+        gauge.click();
         vi.advanceTimersByTime(300);
         expect(actions).toEqual(["double_tap"]);
 
-        haCard.click();
+        gauge.click();
         vi.advanceTimersByTime(300);
         expect(actions).toEqual(["double_tap", "tap"]);
     });
@@ -506,6 +532,29 @@ describe("what the recorder adds", () => {
         expect(calls).toHaveLength(4);
     });
 
+    it("asks again for a new day at most once a minute, even while the recorder keeps failing", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        vi.setSystemTime(new Date(2026, 5, 22, 23, 59, 30));
+        const element = await card(hass("0", "en", { days: [6.2, 3] }), { show_peaks: true });
+        await settled(element);
+        const asked = vi.fn(() => Promise.reject(new Error("no recorder")));
+        const read = async (index: string) => {
+            element.hass = { ...hass(index), callWS: asked } as HomeAssistant;
+            await settled(element);
+        };
+        // Past midnight, but within a minute of the last ask.
+        vi.setSystemTime(new Date(2026, 5, 23, 0, 0, 10));
+        await read("0.1");
+        expect(asked).not.toHaveBeenCalled();
+        // A minute on, once for the days and once for the readings, and not again on every new reading.
+        vi.setSystemTime(new Date(2026, 5, 23, 0, 0, 40));
+        for (const index of ["0.2", "0.3", "0.4"]) {
+            await read(index);
+        }
+        expect(asked).toHaveBeenCalledTimes(2);
+        warn.mockRestore();
+    });
+
     it("asks again when it comes back to the page after a while", async () => {
         const calls: Array<Record<string, unknown>> = [];
         const element = await card(hass("5.4", "en", { days: [5.4, 3], calls }), { show_peaks: true });
@@ -527,7 +576,7 @@ describe("what the recorder adds", () => {
         expect(root(element).querySelector(".past b")?.textContent).toBe("4.2");
     });
 
-    it("doesn't take a press on a chart for holding the card", async () => {
+    it("opens nothing from a chart, which is for pointing at", async () => {
         const element = await card(hass("5.4", "en", { days: [5.4, 4.2] }), {
             show_daily_chart: true,
             hold_action: { action: "more-info" },
@@ -535,10 +584,11 @@ describe("what the recorder adds", () => {
         await settled(element);
         const actions: string[] = [];
         element.addEventListener("hass-action", (event) => actions.push((event as CustomEvent<{ action: string }>).detail.action));
-        const plot = root(element).querySelector(".daily-chart")?.shadowRoot?.querySelector(".plot");
+        const plot = root(element).querySelector(".daily-chart")?.shadowRoot?.querySelector(".look-plot") as HTMLElement;
         vi.useFakeTimers();
-        plot?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, clientX: 10 }));
+        plot.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, button: 0, clientX: 10 }));
         vi.advanceTimersByTime(600);
+        plot.click();
         expect(actions).toEqual([]);
     });
 
@@ -585,10 +635,22 @@ describe("what the recorder adds", () => {
         const element = await card(hass("unavailable", "en", { days: [null, 4.2] }), { show_daily_chart: true, daily_chart_days: 2 });
         await settled(element);
         const daily = root(element).querySelector(".daily-chart") as HTMLElement & {
-            items: Array<{ value: number | null; label: string }>;
+            items: Array<{ value: number | null; label: () => string }>;
         };
         expect(daily.items.map((item) => item.value)).toEqual([4.2, null]);
-        expect(daily.items[1].label).toMatch(/—$/);
+        expect(daily.items[1].label()).toMatch(/—$/);
+    });
+
+    it("keeps the peaks it has when a later read fails", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const element = await card(hass("5.4", "en", { days: [5.4, 4.2] }), { show_peaks: true });
+        await settled(element);
+        vi.setSystemTime(new Date(2026, 5, 22, 12, 20));
+        element.hass = { ...hass("5.5"), callWS: () => Promise.reject(new Error("no recorder")) } as HomeAssistant;
+        await settled(element);
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(root(element).querySelector(".past b")?.textContent).toBe("4.2");
+        warn.mockRestore();
     });
 
     it("takes the live index as today's peak and warns when the recorder doesn't answer", async () => {
@@ -637,6 +699,7 @@ describe("the layouts' texts", () => {
         await settled(element);
         expect(names(element)).toEqual(["Eilen", "7 pv", "30 pv"]);
         expect(chart(element, "daily").caption).toBe(true);
+        expect(root(element).querySelector(".peak .name")?.textContent).toBe("Huippu");
         expect(root(element).querySelector(".level")?.textContent).toBe("Kohtalainen");
         expect(root(element).querySelector(".label")).toBeNull();
     });

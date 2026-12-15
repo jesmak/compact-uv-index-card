@@ -11,7 +11,7 @@ export const LAYOUTS: Layout[] = ["normal", "compact", "upright"];
 const ROW = 56;
 const ROW_GAP = 8;
 /** The gap between two parts of the card, in pixels. */
-export const PART_GAP = 10;
+const PART_GAP = 10;
 
 /** The rows the sun and its figures take alone. */
 const SUN_ROWS: Record<Layout, number> = { normal: 2, compact: 1, upright: 3 };

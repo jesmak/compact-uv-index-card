@@ -1,134 +1,85 @@
 /**
- * The card's visual editor: the UV sensor, the layout, what the card shows, its header, its charts, and what
- * tapping it does. A chart's own settings are offered only while the chart is shown. Home Assistant's own form draws
- * it, so the card bundles no form components.
+ * The card's visual editor, in one column in the order the card is read: the layout, the header, the UV sensor, what
+ * the card shows with each part's own settings under the choice, and what tapping it does. Home Assistant's own form
+ * draws it, so the card bundles no form components.
  */
 import { LitElement, html, nothing } from "lit";
 import type { TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
+import { helperOf, interactionsSection, layoutField, shownField } from "./editor-parts";
+import type { Text } from "./editor-parts";
 import type { HomeAssistant } from "./hass";
 import { MAX_HOURLY_CHART_HOURS } from "./history";
 import { browserLanguage, translate } from "./localize/localize";
 import { LAYOUTS } from "./size";
-import { CHART_ROWS, DEFAULTS, checkOptions, layoutOf } from "./types";
+import { CHART_ROWS, DEFAULTS, checkOptions, layoutOf, option } from "./types";
 import type { CompactUvIndexCardConfig } from "./types";
 
 interface SchemaEntry {
     name: string;
 }
 
-/** The form's data: the configuration with its defaults filled in. */
+/** The form's data: the configuration with its defaults filled in, and the parts shown as a list of ticks. */
 type FormData = Record<string, unknown>;
 
 /** Keys that are left out of the configuration when they are emptied, so it stays short. */
 const OPTIONAL = ["border_colour", "icon", "daily_chart_days", "hourly_chart_hours"] as const;
 
-/** The header's title, where only an empty one is left out: a blank one is kept, as it asks for no title. */
-const HEADER = ["title"] as const;
-
 /** The options that are a chart's rows. The form holds them as texts, as its dropdown does, and the configuration as numbers. */
 const ROWS = ["daily_chart_rows", "hourly_chart_rows"] as const;
 
-function schema(viewer: string, data: FormData) {
+/** The parts that can be left out, in the order the card shows them. */
+const PARTS = ["show_level", "show_advice", "show_peaks", "show_daily_chart", "show_hourly_chart"] as const;
+
+function schema(viewer: string, data: FormData, text: Text) {
     const toggle = (name: string) => ({ name, selector: { boolean: {} } });
+    const count = (name: string, min: number, max: number) => ({ name, selector: { number: { min, max, step: 1, mode: "box" } } });
     const number = new Intl.NumberFormat(viewer);
-    // Required, as a dropdown that may be left empty gets a button to clear it, and there is nothing to clear to.
     const rows = (name: string) => ({
         name,
         required: true,
         selector: {
-            select: {
-                mode: "dropdown",
-                options: CHART_ROWS.map((count) => ({
-                    value: String(count),
-                    label: number.format(count),
-                })),
-            },
+            select: { mode: "dropdown", options: CHART_ROWS.map((value) => ({ value: String(value), label: number.format(value) })) },
         },
     });
+    const shown = data.shown as string[];
     return [
+        layoutField(LAYOUTS, text),
+        toggle("show_header"),
+        ...(data.show_header
+            ? [
+                  { name: "title", selector: { text: {} } },
+                  { name: "icon", selector: { icon: {} } },
+              ]
+            : []),
         { name: "entity", required: true, selector: { entity: { domain: "sensor" } } },
-        {
-            name: "layout",
-            required: true,
-            selector: {
-                select: {
-                    mode: "dropdown",
-                    options: LAYOUTS.map((layout) => ({ value: layout, label: translate(viewer, `editor.layout_${layout}`) })),
-                },
-            },
-        },
-        {
-            type: "expandable",
-            name: "display",
-            flatten: true,
-            schema: [
-                toggle("show_header"),
-                ...(data.show_header
-                    ? [
-                          { name: "title", selector: { text: {} } },
-                          toggle("show_icon"),
-                          ...(data.show_icon ? [{ name: "icon", selector: { icon: {} } }] : []),
-                      ]
-                    : []),
-                toggle("animate_sun"),
-                toggle("show_level"),
-                toggle("show_advice"),
-                toggle("show_peaks"),
-                { name: "border_colour", selector: { text: {} } },
-            ],
-        },
-        // Each chart's own settings come right under its toggle, and only while the chart is shown.
-        {
-            type: "expandable",
-            name: "charts",
-            flatten: true,
-            schema: [
-                toggle("show_daily_chart"),
-                ...(data.show_daily_chart
-                    ? [
-                          { name: "daily_chart_days", selector: { number: { min: 2, max: 60, step: 1, mode: "box" } } },
-                          rows("daily_chart_rows"),
-                      ]
-                    : []),
-                toggle("show_hourly_chart"),
-                ...(data.show_hourly_chart
-                    ? [
-                          {
-                              name: "hourly_chart_hours",
-                              selector: { number: { min: 1, max: MAX_HOURLY_CHART_HOURS, step: 1, mode: "box" } },
-                          },
-                          rows("hourly_chart_rows"),
-                      ]
-                    : []),
-            ],
-        },
-        {
-            type: "expandable",
-            name: "interactions",
-            flatten: true,
-            schema: [
-                { name: "tap_action", selector: { ui_action: { default_action: "more-info" } } },
-                { name: "hold_action", selector: { ui_action: { default_action: "none" } } },
-                { name: "double_tap_action", selector: { ui_action: { default_action: "none" } } },
-            ],
-        },
+        shownField(PARTS, (part) => text(`editor.${part}`)),
+        ...(shown.includes("show_daily_chart") ? [count("daily_chart_days", 2, 60), rows("daily_chart_rows")] : []),
+        ...(shown.includes("show_hourly_chart") ? [count("hourly_chart_hours", 1, MAX_HOURLY_CHART_HOURS), rows("hourly_chart_rows")] : []),
+        toggle("animate_sun"),
+        { name: "border_colour", selector: { text: {} } },
+        interactionsSection(),
     ];
 }
 
-/** What the form shows for a configuration: the defaults filled in, and a chart's rows as texts. */
+/** What the form shows for a configuration. */
 export function formData(config: CompactUvIndexCardConfig): FormData {
     const data: FormData = { ...DEFAULTS, ...config, layout: layoutOf(config) };
     for (const key of ROWS) {
         data[key] = String(data[key]);
     }
+    data.shown = PARTS.filter((part) => option(config, part));
     return data;
 }
 
 /** The configuration for what the form holds: short, without defaults or emptied options. */
 function configOf(data: FormData): CompactUvIndexCardConfig {
-    const config = { ...data } as CompactUvIndexCardConfig;
+    const { shown, ...rest } = data;
+    const config = rest as CompactUvIndexCardConfig;
+    for (const part of PARTS) {
+        config[part] = (shown as string[]).includes(part);
+    }
     for (const key of ROWS) {
         config[key] = Number(data[key]);
     }
@@ -141,10 +92,9 @@ function configOf(data: FormData): CompactUvIndexCardConfig {
             delete config[key];
         }
     }
-    for (const key of HEADER) {
-        if (!config[key]) {
-            delete config[key];
-        }
+    // Only an empty title is left out: a blank one asks for no title.
+    if (!config.title) {
+        delete config.title;
     }
     for (const [key, value] of Object.entries(DEFAULTS)) {
         if (config[key] === value) {
@@ -173,13 +123,15 @@ export class CompactUvIndexCardEditor extends LitElement {
             return nothing;
         }
         const data = formData(this.config);
+        const language = this.hass.locale?.language ?? this.hass.language ?? browserLanguage();
+        const text: Text = (key) => translate(language, key);
         return html`
             <ha-form
                 .hass=${this.hass}
                 .data=${data}
-                .schema=${schema(this.language(), data)}
-                .computeLabel=${(entry: SchemaEntry) => this.text(`editor.${entry.name}`)}
-                .computeHelper=${(entry: SchemaEntry) => this.helper(entry.name)}
+                .schema=${schema(language, data, text)}
+                .computeLabel=${(entry: SchemaEntry) => text(`editor.${entry.name}`)}
+                .computeHelper=${(entry: SchemaEntry) => helperOf(text, entry.name)}
                 @value-changed=${this.valueChanged}
             ></ha-form>
         `;
@@ -188,20 +140,6 @@ export class CompactUvIndexCardEditor extends LitElement {
     private valueChanged(event: CustomEvent<{ value: FormData }>): void {
         this.config = configOf(event.detail.value);
         this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this.config }, bubbles: true, composed: true }));
-    }
-
-    private text(key: string): string {
-        return translate(this.language(), key);
-    }
-
-    private helper(name: string): string | undefined {
-        const key = `editor.${name}_helper`;
-        const helper = translate(this.language(), key);
-        return helper === key ? undefined : helper;
-    }
-
-    private language(): string {
-        return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();
     }
 }
 

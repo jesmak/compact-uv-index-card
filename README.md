@@ -15,20 +15,21 @@ of a narrow card to a full section.
 ## What is it?
 
 A small card for a UV index sensor. A sun has a ray for each step of the index, lit as far as the index reaches, with
-the index beside it and the day's highest so far. Tapping it opens the sensor's details.
+the index beside it and the day's highest so far. Tapping the sun or the figures opens the sensor's details.
 
 - **The sun** has twelve rays, one for each step of the index. Each lit ray has the colour of its own step's level,
   so the rays are a scale as well as a reading, and the disc has the colour of the level now. While the sun is up the
   lit rays glow.
 - **The level** shows as five bars beside the index, one for each of the WHO's levels from low to extreme, and its
   name under the index.
-- **Whether protection is needed**, in one sentence: none below index 3, protection around midday from 3 on, and from
-  8 on, avoiding the midday sun altogether.
-- **Recent days**, if you want them: the highest index of yesterday, and of the past week and the past month (the
+- **Whether protection is needed** is said in one sentence. Below index 3 none is needed, from 3 on it advises
+  protection around midday, and from 8 on avoiding the midday sun altogether.
+- **Recent days**, if you want them, show the highest index of yesterday, and of the past week and the past month (the
   last 7 and 30 days).
-- **Two small charts**, if you want them: each day's highest index as bars, and the index over the last hours as a
+- **Two small charts**, if you want them, show each day's highest index as bars, and the index over the last hours as a
   line, both in their levels' colours. Thin lines mark where the colour changes to the next level, labelled with
-  the WHO's step, 3, 6, 8 or 11, as many as fit. Pointing at either chart, or touching it, shows the value there.
+  the WHO's step, 3, 6, 8 or 11, as many as fit. Pointing at either chart, touching it or moving along it with the
+  arrow keys shows the value there.
 
 Its options decide what it shows and how high it is, and it never drops a part because it was made smaller. See
 [Layouts and size](#layouts-and-size).
@@ -59,13 +60,12 @@ can also be written by hand.
 
 | Name                 | Type    | Description                                                        | Default                           |
 | -------------------- | ------- | ------------------------------------------------------------------ | --------------------------------- |
-| `type`               | string  | **Required.** `custom:compact-uv-index-card`                       |                                   |
-| `entity`             | string  | **Required.** The UV index now                                     |                                   |
+| `type`               | string  | `custom:compact-uv-index-card`                                     | required                          |
+| `entity`             | string  | The UV index now                                                   | required                          |
 | `layout`             | string  | `normal`, `compact` or `upright`                                   | `normal`                          |
 | `show_header`        | boolean | A header row with a title and an icon                              | `false`                           |
-| `title`              | string  | The header's title                                                 | UV index, in your language        |
-| `show_icon`          | boolean | An icon before the header's title                                  | `true`                            |
-| `icon`               | string  | The header's icon                                                  | `mdi:weather-sunny`               |
+| `title`              | string  | The header's title. A space leaves it out                          | UV index, in your language        |
+| `icon`               | string  | An icon before the header's title, such as `mdi:weather-sunny`     |                                   |
 | `animate_sun`        | boolean | Let the lit rays glow while the sun is up                          | `true`                            |
 | `show_level`         | boolean | Bars beside the index for its level, and the level's name under it | `true`                            |
 | `show_advice`        | boolean | Whether protection is needed, and of what kind                     | `true`                            |
@@ -78,14 +78,17 @@ can also be written by hand.
 | `hourly_chart_rows`  | number  | The line's height in rows, `1`, `2`, `3` or `0.5`                  | `1`                               |
 | `border_colour`      | string  | Any CSS colour for the sun's outline and the header's icon         | the theme's secondary text colour |
 | `tap_action`         | object  | What a tap does, as for Home Assistant's own cards                 | `action: more-info`               |
-| `hold_action`        | object  | What holding it does                                               | none                              |
-| `double_tap_action`  | object  | What a double tap does                                             | none                              |
+| `hold_action`        | object  | What holding it does                                               | `action: none`                    |
+| `double_tap_action`  | object  | What a double tap does                                             | `action: none`                    |
 
 A value the card can't use, such as a chart length of `a day` or a layout it doesn't have, shows an error instead of
 the card.
 
 Two more options are for YAML only, as they are for a dashboard fitted by the pixel, such as a wall panel:
 `daily_chart_height` and `hourly_chart_height` give a chart's height in pixels and win over its rows.
+
+The sun with its figures, the advice and the recent days each take the actions. The charts are for pointing at and open
+nothing.
 
 ## What it shows
 
@@ -119,9 +122,10 @@ The card has three layouts, and `layout` chooses one. It doesn't rearrange itsel
 
 The card's height follows from its layout and from what it shows, and from nothing else. The header adds a row, the
 advice adds a row, the recent days add a row, and each chart adds the rows it is set to. Two charts of half a row
-share one row. The charts' rows are summed and rounded up, as the card always fills whole rows. With a header, the
-normal layout names the index after its number, as UVI, where it otherwise has UV index above it. In a sections view
-the rows can't be set by hand, and each layout can be as wide as the table says.
+share one row. With neither a title nor an icon there is no header, nor its row. The charts' rows are summed and rounded
+up, as the card always fills whole rows. With a header, the normal layout names the index after its number, as UVI,
+where it otherwise has UV index above it. In a sections view the rows can't be set by hand, and each layout can be as
+wide as the table says.
 
 A part the options turn on is always there. The advice keeps the room of its longest wording, so the card's parts stay
 where they are whatever the index. The charts take the room the other parts leave, so a chart of one row is a little
@@ -218,11 +222,13 @@ is the file the Marketplace installs and is committed to the repository.
 | `src/sun.ts`                   | Drawing the sun and its rays                                     |
 | `src/levels.ts`                | The WHO's levels, their colours and their advice                 |
 | `src/size.ts`                  | The card's rows, from its layout and what it shows               |
-| `src/chart.ts`                 | The small charts and their bubbles                               |
+| `src/chart.ts`                 | The small charts and their tooltips                              |
+| `src/look.ts`                  | Styles shared with the author's other cards                      |
 | `src/history.ts`               | Reading the recorder for the peaks of past days and the readings |
 | `src/gauge.ts`                 | Reading the sensor and writing the index                         |
 | `src/actions.ts`               | Telling a tap from a hold or a double tap                        |
 | `src/editor.ts`                | The visual editor                                                |
+| `src/editor-parts.ts`          | Editor fields shared with the author's other cards               |
 | `src/localize/languages/`      | The card's texts, one JSON file per language                     |
 | `docs/screenshots.json`        | The made-up data the README's screenshots are taken from         |
 | `tests/`                       | Tests, run with vitest                                           |

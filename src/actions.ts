@@ -3,7 +3,7 @@
  * listening for `hass-action`, reads the configuration and does the rest, with more-info as its default.
  */
 import type { ActionConfig } from "./hass";
-import type { CompactUvIndexCardConfig } from "./types";
+import type { ActionsConfig } from "./types";
 
 export type Gesture = "tap" | "hold" | "double_tap";
 
@@ -15,14 +15,19 @@ function hasAction(action: ActionConfig | undefined): boolean {
     return action !== undefined && action.action !== "none";
 }
 
-/** Whether tapping does anything: it opens more-info unless told otherwise. */
-export function isTappable(config: CompactUvIndexCardConfig): boolean {
-    return config.tap_action === undefined || hasAction(config.tap_action);
+/** Whether a tap, a hold or a double tap does anything. A tap opens more-info unless told otherwise. */
+export function isTappable(config: ActionsConfig): boolean {
+    return (
+        config.tap_action === undefined ||
+        hasAction(config.tap_action) ||
+        hasAction(config.hold_action) ||
+        hasAction(config.double_tap_action)
+    );
 }
 
 /**
- * Turns pointer and key events into gestures. A hold or double tap is only waited for when the card has an
- * action for it, so a plain tap answers at once.
+ * Turns a button's pointer events and clicks into gestures, a key on the button being a click. A hold or double tap is
+ * only waited for when the card has an action for it, so a plain tap answers at once.
  */
 export class GestureDetector {
     private holdTimer?: ReturnType<typeof setTimeout>;
@@ -30,14 +35,15 @@ export class GestureDetector {
     private held = false;
 
     constructor(
-        private readonly config: () => CompactUvIndexCardConfig | undefined,
+        private readonly config: () => ActionsConfig | undefined,
         private readonly fire: (gesture: Gesture) => void,
     ) {}
 
-    public pointerDown(): void {
+    public pointerDown(event: PointerEvent): void {
         this.held = false;
         clearTimeout(this.holdTimer);
-        if (hasAction(this.config()?.hold_action)) {
+        // A right-click opens the context menu, which takes the pointerup, so it would end up as a hold
+        if (event.button === 0 && hasAction(this.config()?.hold_action)) {
             this.holdTimer = setTimeout(() => {
                 this.held = true;
                 this.fire("hold");
@@ -68,13 +74,6 @@ export class GestureDetector {
             this.tapTimer = undefined;
             this.fire("tap");
         }, DOUBLE_TAP_MS);
-    }
-
-    public key(event: KeyboardEvent): void {
-        if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            this.fire("tap");
-        }
     }
 
     public dispose(): void {

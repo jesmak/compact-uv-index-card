@@ -93,11 +93,12 @@ export function peakOf(days: DayPeak[], count: number): number | null {
 export function todayPeak(points: Point[], live: number | null, now: number, timeZone?: string): number | null {
     const dayOf = dayFormatter(timeZone);
     const today = dayOf(now);
-    const values = points.filter((point) => dayOf(point.time) === today).map((point) => point.value);
-    if (live !== null) {
-        values.push(live);
+    let peak = live;
+    // From the latest back to midnight, as a week of readings has many days' worth to leave unread.
+    for (let index = points.length - 1; index >= 0 && dayOf(points[index].time) === today; index--) {
+        peak = Math.max(peak ?? points[index].value, points[index].value);
     }
-    return values.length === 0 ? null : Math.max(...values);
+    return peak;
 }
 
 /** The readings in a minimal `history/history_during_period` answer. */
