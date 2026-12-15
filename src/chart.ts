@@ -1,19 +1,21 @@
 /**
- * A small chart under the sun: each day's highest index as bars, or the index over the last hours as a line,
- * both in the colours of their levels. It is as high as the card makes it. Pointing at it, or touching it, shows a
- * bubble with the value there. Touching a chart doesn't open the card's action, so it can be read on a phone.
+ * A small chart under the sun: each day's highest index as bars, or the index over the last hours as a line, both in the
+ * colours of their levels. It is as high as the card makes it. Pointing at it, touching it or moving along it with the
+ * arrow keys shows the value there.
  */
 import { LitElement, css, html, nothing, svg } from "lit";
 import type { CSSResultGroup, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+
+import { lookPlot, lookTip } from "./look";
 
 export interface ChartItem {
     time: number;
     value: number | null;
     /** The colour of its level. */
     colour: string;
-    /** What the bubble says about it: its date or time, and its value. */
-    label: string;
+    /** What the tooltip says about it: its date or time, and its value. Made only when pointed at, as a week's readings can be many. */
+    label: () => string;
 }
 
 const WIDTH = 100;
@@ -51,10 +53,15 @@ export class CompactUvIndexChart extends LitElement {
             ? undefined
             : new ResizeObserver(([entry]) => {
                   const height = Math.round(entry.contentRect.height);
-                  if (height > 0 && height !== this.plotHeight) {
+                  if (height > 0) {
                       this.plotHeight = height;
                   }
               });
+
+    public connectedCallback(): void {
+        super.connectedCallback();
+        this.watch();
+    }
 
     public disconnectedCallback(): void {
         super.disconnectedCallback();
@@ -62,32 +69,42 @@ export class CompactUvIndexChart extends LitElement {
     }
 
     protected firstUpdated(): void {
-        const plot = this.renderRoot.querySelector(".plot");
+        this.watch();
+    }
+
+    private watch(): void {
+        const plot = this.renderRoot?.querySelector(".look-plot");
         if (plot) {
             this.resizer?.observe(plot);
         }
     }
 
     protected render(): TemplateResult {
-        const values = this.items.map((item) => item.value ?? 0);
-        const top = Math.max(this.floor, ...values);
+        const top = this.items.reduce((highest, item) => Math.max(highest, item.value ?? 0), this.floor);
         const active = this.active === undefined ? undefined : this.items[this.active];
+        const label = active?.label();
         const x = active === undefined ? 0 : this.xOf(this.active ?? 0);
         const steps = stepsShown(top, this.plotHeight);
         const number = new Intl.NumberFormat(this.language);
-        const y = (value: number) => HEIGHT - heightOf(value, top);
+        const at = (value: number) => `--at: ${100 - (heightOf(value, top) / HEIGHT) * 100}%`;
         return html`
-            <div class="frame ${this.kind}">
-                <div
-                    class="plot"
-                    @pointermove=${this.point}
-                    @pointerdown=${(event: PointerEvent) => {
-                        event.stopPropagation();
-                        this.point(event);
-                    }}
-                    @pointerleave=${() => (this.active = undefined)}
-                    @click=${(event: Event) => event.stopPropagation()}
-                >
+            <div
+                class="frame ${this.kind}"
+                tabindex="0"
+                role="img"
+                aria-label=${[this.heading, label].filter(Boolean).join(", ")}
+                @pointerdown=${this.point}
+                @pointermove=${this.point}
+                @pointerleave=${(event: PointerEvent) => {
+                    // A finger lifted leaves its value to be read, until the chart loses its focus
+                    if (event.pointerType !== "touch") {
+                        this.active = undefined;
+                    }
+                }}
+                @blur=${() => (this.active = undefined)}
+                @keydown=${this.step}
+            >
+                <div class="look-plot">
                     <div class="area">
                         <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="none" aria-hidden="true">
                             ${this.kind === "bars" ? this.bars(top) : this.line(top)}
@@ -98,19 +115,19 @@ export class CompactUvIndexChart extends LitElement {
                             }
                         </svg>
                     </div>
-                    ${steps.map((step) => html`<i class="mark" style="--at: ${(y(lineOf(step)) / HEIGHT) * 100}%"></i>`)}
-                    ${steps.map((step) => html`<span class="value" style="--at: ${(y(lineOf(step)) / HEIGHT) * 100}%">${number.format(step)}</span>`)}
-                    ${this.caption || !this.heading ? nothing : html`<span class="legend">${this.heading}</span>`}
+                    ${steps.map((step) => html`<i class="mark" style=${at(lineOf(step))}></i>`)}
+                    ${steps.map((step) => html`<span class="look-plate value" style=${at(lineOf(step))}>${number.format(step)}</span>`)}
+                    ${this.caption ? nothing : html`<span class="look-plate look-legend" title=${this.heading}>${this.heading}</span>`}
                 </div>
                 ${
                     active === undefined
                         ? nothing
                         : html`<div class="tips">
-                              <div class="bubble" style="left: ${x}%; transform: translateX(-${x}%)">${active.label}</div>
+                              <div class="look-tip" style="left: ${x}%; transform: translateX(-${x}%)">${label}</div>
                           </div>`
                 }
             </div>
-            ${this.caption ? html`<div class="caption">${this.heading}</div>` : nothing}
+            ${this.caption ? html`<div class="caption" title=${this.heading}>${this.heading}</div>` : nothing}
         `;
     }
 
@@ -129,10 +146,13 @@ export class CompactUvIndexChart extends LitElement {
         if (points.length === 0) {
             return svg``;
         }
-        const y = (value: number) => HEIGHT - heightOf(value, top);
-        const path = points.map((point, index) => `${index === 0 ? "M" : "L"}${this.xAt(point.time)} ${y(point.value ?? 0)}`).join(" ");
-        // A gradient across the chart's width, its colour at each reading's place, colours the line by level.
-        const stops = points.map((point) => svg`<stop offset=${this.xAt(point.time) / WIDTH} style="stop-color: ${point.colour}"></stop>`);
+        const path = points
+            .map((point, index) => `${index === 0 ? "M" : "L"}${this.xAt(point.time)} ${HEIGHT - heightOf(point.value ?? 0, top)}`)
+            .join(" ");
+        // A gradient across the chart's width colours the line by level, with a stop at each reading beside a change.
+        const stops = turnsOf(points).map(
+            (point) => svg`<stop offset=${this.xAt(point.time) / WIDTH} style="stop-color: ${point.colour}"></stop>`,
+        );
         return svg`<defs><linearGradient id="levels" gradientUnits="userSpaceOnUse" x1="0" x2=${WIDTH} y1="0" y2="0"
         >${stops}</linearGradient></defs><path class="stroke" d=${points.length === 1 ? `${path} H${WIDTH}` : path}></path>`;
     }
@@ -160,141 +180,134 @@ export class CompactUvIndexChart extends LitElement {
         this.active = indexAt(this.kind, this.items, share, this.start, this.end);
     }
 
+    /** The arrow keys move from item to item, starting from the latest. */
+    private step(event: KeyboardEvent): void {
+        const by = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+        if (by === 0 || this.items.length === 0) {
+            return;
+        }
+        event.preventDefault();
+        const last = this.items.length - 1;
+        this.active = this.active === undefined ? last : Math.min(Math.max(this.active + by, 0), last);
+    }
+
     static get styles(): CSSResultGroup {
-        return css`
-            :host {
-                display: flex;
-                flex-direction: column;
-                min-height: 0;
-                --tint: var(--secondary-text-color);
-                --ground: var(--card-background-color, var(--ha-card-background, #fff));
-            }
-            /* A chart reads left to right in any language, as its time does. */
-            .frame {
-                direction: ltr;
-                position: relative;
-                flex: 1 1 0;
-                min-height: 0;
-            }
-            .plot {
-                position: absolute;
-                inset: 0;
-                box-sizing: border-box;
-                border: 1px solid color-mix(in srgb, var(--tint) 22%, transparent);
-                border-radius: 7px;
-                background: color-mix(in srgb, var(--tint) 6%, transparent);
-                overflow: hidden;
-            }
-            .area,
-            .tips {
-                position: absolute;
-                inset: 0;
-            }
-            /* The bars at the plot's sides keep a few pixels from its edge. */
-            .bars .area,
-            .bars .tips {
-                inset: 0 4px;
-            }
-            .area {
-                touch-action: pan-y;
-            }
-            .tips {
-                pointer-events: none;
-            }
-            svg {
-                display: block;
-                width: 100%;
-                height: 100%;
-            }
-            .mark {
-                position: absolute;
-                top: var(--at);
-                left: 0;
-                right: 0;
-                border-top: 1px solid color-mix(in srgb, var(--tint) 12%, transparent);
-                pointer-events: none;
-            }
-            /* The values and the heading lie over the bars and the line, on the card's own colour so they stay readable. */
-            .value,
-            .legend {
-                position: absolute;
-                border-radius: 3px;
-                background: color-mix(in srgb, var(--ground) 85%, transparent);
-                color: var(--secondary-text-color);
-                white-space: nowrap;
-                pointer-events: none;
-            }
-            /* On its line, but never over the plot's edge. */
-            .value {
-                top: clamp(8px, var(--at), calc(100% - 8px));
-                left: 3px;
-                transform: translateY(-50%);
-                padding: 0 4px;
-                font-size: 10.5px;
-                line-height: 15px;
-                font-variant-numeric: tabular-nums;
-            }
-            .legend {
-                top: 3px;
-                right: 3px;
-                max-width: calc(100% - 6px);
-                box-sizing: border-box;
-                padding: 0 6px;
-                font-size: 11px;
-                line-height: 18px;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-            .caption {
-                flex: none;
-                padding-top: 2px;
-                font-size: 10.5px;
-                line-height: 14px;
-                color: var(--secondary-text-color);
-                text-align: center;
-                overflow: hidden;
-                white-space: nowrap;
-                text-overflow: ellipsis;
-            }
-            .bar {
-                opacity: 0.8;
-            }
-            .bar.active {
-                opacity: 1;
-            }
-            .stroke {
-                fill: none;
-                stroke: url(#levels);
-                stroke-width: 2px;
-                stroke-linejoin: round;
-                vector-effect: non-scaling-stroke;
-            }
-            .cursor {
-                stroke: var(--secondary-text-color);
-                stroke-width: 1px;
-                vector-effect: non-scaling-stroke;
-            }
-            .bubble {
-                position: absolute;
-                bottom: calc(100% + 4px);
-                padding: 6px 8px;
-                border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
-                border-radius: 8px;
-                background: var(--ground);
-                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-                color: var(--primary-text-color);
-                font-size: 11px;
-                line-height: 15px;
-                white-space: nowrap;
-                z-index: 1;
-            }
-        `;
+        return [
+            lookPlot,
+            lookTip,
+            css`
+                :host {
+                    display: flex;
+                    flex-direction: column;
+                    min-height: 0;
+                }
+                /* A chart reads left to right in any language, as its time does. */
+                .frame {
+                    direction: ltr;
+                    position: relative;
+                    flex: 1 1 0;
+                    min-height: 0;
+                    border-radius: 7px;
+                    touch-action: pan-y;
+                }
+                .frame:focus {
+                    outline: none;
+                }
+                .frame:focus-visible {
+                    outline: 2px solid var(--primary-color);
+                    outline-offset: 1px;
+                }
+                .look-plot {
+                    position: absolute;
+                    inset: 0;
+                }
+                .area,
+                .tips {
+                    position: absolute;
+                    inset: 0;
+                }
+                .tips {
+                    pointer-events: none;
+                }
+                /* The bars at the plot's sides keep a few pixels from its edge. */
+                .bars .area,
+                .bars .tips {
+                    inset: 0 4px;
+                }
+                svg {
+                    display: block;
+                    width: 100%;
+                    height: 100%;
+                }
+                .mark {
+                    position: absolute;
+                    top: var(--at);
+                    left: 0;
+                    right: 0;
+                    border-top: 1px solid color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                }
+                /* On its line, but never over the plot's edge. */
+                .value {
+                    top: clamp(8px, var(--at), calc(100% - 8px));
+                    left: 3px;
+                    transform: translateY(-50%);
+                    font-variant-numeric: tabular-nums;
+                }
+                /* A block rather than the shared flex box, whose text can't end in an ellipsis. */
+                .look-plate.look-legend {
+                    display: block;
+                    top: 3px;
+                    right: 3px;
+                    max-width: calc(100% - 6px);
+                    box-sizing: border-box;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
+                .caption {
+                    flex: none;
+                    padding-top: 2px;
+                    font-size: 10.5px;
+                    line-height: 14px;
+                    color: var(--secondary-text-color);
+                    text-align: center;
+                    overflow: hidden;
+                    white-space: nowrap;
+                    text-overflow: ellipsis;
+                }
+                .bar {
+                    opacity: 0.8;
+                }
+                .bar.active {
+                    opacity: 1;
+                }
+                .stroke {
+                    fill: none;
+                    stroke: url(#levels);
+                    stroke-width: 2px;
+                    stroke-linejoin: round;
+                    vector-effect: non-scaling-stroke;
+                }
+                .cursor {
+                    stroke: var(--secondary-text-color);
+                    stroke-width: 1px;
+                    vector-effect: non-scaling-stroke;
+                }
+                .look-tip {
+                    bottom: calc(100% + 4px);
+                }
+            `,
+        ];
     }
 }
 
 /** How high a value stands in the chart, in its units, when the chart's top stands for `top`. */
 function heightOf(value: number, top: number): number {
     return (value / top) * (HEIGHT - TOP);
+}
+
+/** The readings whose colour differs from the one before or after, and the ends: all a gradient through them needs. */
+export function turnsOf(points: ChartItem[]): ChartItem[] {
+    return points.filter((point, index) => point.colour !== points[index - 1]?.colour || point.colour !== points[index + 1]?.colour);
 }
 
 /** Where a step's line is drawn: where its colour starts, as the levels go by the index rounded to a whole number. */
@@ -310,7 +323,8 @@ export function stepsShown(top: number, plotHeight = PLOT_HEIGHT): number[] {
 
 /**
  * The values to draw marker lines at, lowest first: the candidates, taken in order of preference, that the chart
- * reaches, leaving out any too close to the baseline or to a line already kept for their values to fit.
+ * reaches, leaving out any too close to the baseline or to a line already kept for their values to fit in a plot that
+ * many pixels high.
  */
 function marksUnder(top: number, candidates: number[], plotHeight: number): number[] {
     const pixels = (value: number) => heightOf(value, top) * (plotHeight / HEIGHT);

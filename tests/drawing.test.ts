@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MARKS, indexAt, lineOf, stepsShown } from "../src/chart";
+import { MARKS, indexAt, lineOf, stepsShown, turnsOf } from "../src/chart";
 import type { CompactUvIndexChart } from "../src/chart";
 import { adviceOf, levelOf, roundedIndex } from "../src/levels";
 import { litRays } from "../src/sun";
@@ -36,7 +36,7 @@ describe("the rays", () => {
 });
 
 describe("pointing at a chart", () => {
-    const items = [0, 10, 20].map((time) => ({ time, value: 1, colour: "", label: "" }));
+    const items = [0, 10, 20].map((time) => ({ time, value: 1, colour: "", label: () => "" }));
 
     it("picks the bar in that slot", () => {
         expect(indexAt("bars", items, 0.1, 0, 0)).toBe(0);
@@ -79,7 +79,7 @@ describe("the chart's axis", () => {
         element.kind = "bars";
         element.floor = 3;
         element.language = language;
-        element.items = values.map((value, index) => ({ time: index, value, colour: "#000", label: "" }));
+        element.items = values.map((value, index) => ({ time: index, value, colour: "#000", label: () => "" }));
         document.body.append(element);
         await element.updateComplete;
         return element.shadowRoot as ShadowRoot;
@@ -87,8 +87,8 @@ describe("the chart's axis", () => {
 
     it("labels each line with its step, inside the plot at the line's height", async () => {
         const root = await chart([2, 9], "fi");
-        const labels = [...root.querySelectorAll<HTMLElement>(".plot .value")];
-        const lines = [...root.querySelectorAll<HTMLElement>(".plot .mark")];
+        const labels = [...root.querySelectorAll<HTMLElement>(".look-plot .value")];
+        const lines = [...root.querySelectorAll<HTMLElement>(".look-plot .mark")];
         expect(labels.map((label) => label.textContent)).toEqual(["3", "8"]);
         const at = (element: HTMLElement) => parseFloat(element.style.getPropertyValue("--at"));
         expect(labels.map(at)).toEqual(lines.map(at));
@@ -106,11 +106,73 @@ describe("the chart's axis", () => {
         element.heading = "Peak, 14 d";
         document.body.append(element);
         await element.updateComplete;
-        expect(element.shadowRoot?.querySelector(".plot .legend")?.textContent).toBe("Peak, 14 d");
+        expect(element.shadowRoot?.querySelector(".look-plot .look-legend")?.textContent).toBe("Peak, 14 d");
         expect(element.shadowRoot?.querySelector(".caption")).toBeNull();
         element.caption = true;
         await element.updateComplete;
-        expect(element.shadowRoot?.querySelector(".legend")).toBeNull();
+        expect(element.shadowRoot?.querySelector(".look-legend")).toBeNull();
         expect(element.shadowRoot?.querySelector(".caption")?.textContent).toBe("Peak, 14 d");
+    });
+});
+
+describe("the line's colours", () => {
+    const readings = (colours: string) => [...colours].map((colour, time) => ({ time, value: 1, colour, label: () => "" }));
+    const times = (colours: string) => turnsOf(readings(colours)).map((item) => item.time);
+
+    it("need only the ends and the readings beside a change", () => {
+        expect(times("aaaa")).toEqual([0, 3]);
+        expect(times("aaabbba")).toEqual([0, 2, 3, 5, 6]);
+        expect(times("a")).toEqual([0]);
+    });
+});
+
+describe("reading a chart", () => {
+    async function chart(count: number): Promise<CompactUvIndexChart> {
+        const element = document.createElement("compact-uv-index-chart") as CompactUvIndexChart;
+        element.kind = "line";
+        element.end = count;
+        element.items = Array.from({ length: count }, (_, time) => ({ time, value: 1, colour: "#000", label: () => `reading ${time}` }));
+        document.body.append(element);
+        await element.updateComplete;
+        return element;
+    }
+    const tip = (element: CompactUvIndexChart) => element.shadowRoot?.querySelector(".look-tip")?.textContent ?? null;
+
+    it("steps through its readings with the arrow keys from the latest, and forgets the place with the focus", async () => {
+        const element = await chart(3);
+        const frame = element.shadowRoot?.querySelector(".frame") as HTMLElement;
+        const press = async (key: string) => {
+            frame.dispatchEvent(new KeyboardEvent("keydown", { key }));
+            await element.updateComplete;
+            return tip(element);
+        };
+        expect(await press("ArrowRight")).toBe("reading 2");
+        expect(await press("ArrowRight")).toBe("reading 2");
+        expect(await press("ArrowLeft")).toBe("reading 1");
+        expect(await press("Enter")).toBe("reading 1");
+        frame.dispatchEvent(new Event("blur"));
+        await element.updateComplete;
+        expect(tip(element)).toBeNull();
+    });
+
+    it("keeps the value a finger pointed at, and drops a mouse's", async () => {
+        const element = await chart(3);
+        const frame = element.shadowRoot?.querySelector(".frame") as HTMLElement;
+        const area = element.shadowRoot?.querySelector(".area") as HTMLElement;
+        area.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
+        const after = async (pointerType: string) => {
+            frame.dispatchEvent(new PointerEvent("pointerdown", { clientX: 40, pointerType }));
+            frame.dispatchEvent(new PointerEvent("pointerleave", { pointerType }));
+            await element.updateComplete;
+            return tip(element);
+        };
+        expect(await after("touch")).toBe("reading 1");
+        expect(await after("mouse")).toBeNull();
+    });
+
+    it("draws a chatty sensor's week", async () => {
+        const element = await chart(200_000);
+        expect(element.shadowRoot?.querySelector(".stroke")).not.toBeNull();
+        expect(element.shadowRoot?.querySelectorAll("stop")).toHaveLength(2);
     });
 });

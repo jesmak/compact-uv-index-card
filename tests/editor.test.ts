@@ -41,78 +41,63 @@ beforeEach(() => {
 });
 
 describe("the editor", () => {
-    it("offers every option, in the viewer's language", async () => {
+    it("has its fields in the order the card is read, in the viewer's language", async () => {
         const found = form(await editor());
         expect(names(found.schema)).toEqual([
-            "entity",
             "layout",
             "show_header",
+            "entity",
+            "shown",
             "animate_sun",
-            "show_level",
-            "show_advice",
-            "show_peaks",
             "border_colour",
-            "show_daily_chart",
-            "show_hourly_chart",
             "tap_action",
             "hold_action",
             "double_tap_action",
         ]);
         expect(found.computeLabel({ name: "entity" })).toBe("UV-indeksin anturi");
         expect(found.computeHelper({ name: "animate_sun" })).toBe("Auringon säteet hehkuvat, kun aurinko on ylhäällä.");
-        expect(found.computeHelper({ name: "show_advice" })).toBeUndefined();
         expect(found.computeHelper({ name: "border_colour" })).toBeUndefined();
     });
 
-    it("offers a chart's own settings under its toggle, in one column, only while the chart is shown", async () => {
-        const found = form(await editor({ show_hourly_chart: true }));
-        expect(names(found.schema).filter((name) => name.includes("chart"))).toEqual([
-            "show_daily_chart",
-            "show_hourly_chart",
-            "hourly_chart_hours",
-            "hourly_chart_rows",
-        ]);
-        const both = form(await editor({ show_daily_chart: true, show_hourly_chart: true }));
-        expect(names(both.schema).filter((name) => name.includes("chart"))).toEqual([
-            "show_daily_chart",
-            "daily_chart_days",
-            "daily_chart_rows",
-            "show_hourly_chart",
-            "hourly_chart_hours",
-            "hourly_chart_rows",
-        ]);
-        expect(JSON.stringify(both.schema)).not.toContain('"grid"');
+    it("ticks the parts the card shows, and writes only what differs from the defaults", async () => {
+        const base = { type: "custom:compact-uv-index-card", entity: "sensor.uv" };
+        const data = formData({ ...base, show_level: false, show_peaks: true } as never);
+        expect(data.shown).toEqual(["show_advice", "show_peaks"]);
+        const element = await editor();
+        const changes: CompactUvIndexCardConfig[] = [];
+        element.addEventListener("config-changed", (event) => {
+            changes.push((event as CustomEvent<{ config: CompactUvIndexCardConfig }>).detail.config);
+        });
+        const value = { ...data, shown: ["show_level", "show_hourly_chart"] };
+        form(element).dispatchEvent(new CustomEvent("value-changed", { detail: { value } }));
+        expect(changes).toEqual([{ ...base, show_advice: false, show_hourly_chart: true }]);
     });
 
-    it("offers half a row for a chart in every layout", async () => {
-        const rows = (found: Form) => {
-            const entry = names(found.schema).includes("daily_chart_rows")
-                ? (JSON.parse(JSON.stringify(found.schema)) as Array<Record<string, unknown>>)
-                : [];
-            const flat = (entries: Array<Record<string, unknown>>): Array<Record<string, unknown>> =>
-                entries.flatMap((each) => (Array.isArray(each.schema) ? flat(each.schema as Array<Record<string, unknown>>) : [each]));
-            const select = flat(entry).find((each) => each.name === "daily_chart_rows") as {
-                selector: { select: { options: Array<{ value: string }> } };
-            };
-            return select.selector.select.options.map((option) => option.value);
+    it("offers a chart's own settings only while the chart is shown", async () => {
+        const charts = async (config: Partial<CompactUvIndexCardConfig>) =>
+            names(form(await editor(config)).schema).filter((name) => name.includes("chart"));
+        expect(await charts({ show_hourly_chart: true })).toEqual(["hourly_chart_hours", "hourly_chart_rows"]);
+        expect(await charts({ show_daily_chart: true, show_hourly_chart: true })).toEqual([
+            "daily_chart_days",
+            "daily_chart_rows",
+            "hourly_chart_hours",
+            "hourly_chart_rows",
+        ]);
+    });
+
+    it("offers a chart's rows as a choice, half a row included", async () => {
+        const found = form(await editor({ show_daily_chart: true }));
+        const rows = found.schema.find((entry) => entry.name === "daily_chart_rows") as {
+            selector: { select: { options: Array<{ value: string }> } };
         };
-        expect(rows(form(await editor({ show_daily_chart: true })))).toEqual(["0.5", "1", "2", "3"]);
-        expect(rows(form(await editor({ show_daily_chart: true, layout: "compact" })))).toEqual(["0.5", "1", "2", "3"]);
-        expect(
-            formData({ type: "custom:compact-uv-index-card", entity: "sensor.uv", daily_chart_rows: 0.5 } as never).daily_chart_rows,
-        ).toBe("0.5");
+        expect(rows.selector.select.options.map((option) => option.value)).toEqual(["0.5", "1", "2", "3"]);
+        expect(formData({ type: "custom:compact-uv-index-card", entity: "sensor.uv", daily_chart_rows: 0.5 }).daily_chart_rows).toBe("0.5");
     });
 
     it("offers the header's title and icon only while the header is shown", async () => {
         expect(names(form(await editor()).schema)).not.toContain("title");
         const shown = names(form(await editor({ show_header: true })).schema);
-        expect(shown.slice(shown.indexOf("show_header"), shown.indexOf("animate_sun"))).toEqual([
-            "show_header",
-            "title",
-            "show_icon",
-            "icon",
-        ]);
-        expect(names(form(await editor({ show_header: true, show_icon: false })).schema)).not.toContain("icon");
+        expect(shown.slice(shown.indexOf("show_header"), shown.indexOf("entity"))).toEqual(["show_header", "title", "icon"]);
     });
 
     it("leaves an emptied title or icon out, and keeps a blank title, which asks for none", async () => {
@@ -137,7 +122,7 @@ describe("the editor", () => {
                 detail: {
                     value: {
                         ...formData({ type: "custom:compact-uv-index-card", entity: "sensor.uv" } as never),
-                        show_daily_chart: true,
+                        shown: ["show_level", "show_advice", "show_daily_chart"],
                         layout: "compact",
                         daily_chart_rows: "0.5",
                         hourly_chart_rows: "1",

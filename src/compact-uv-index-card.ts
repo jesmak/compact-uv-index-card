@@ -24,6 +24,7 @@ import type { DayPeak, Point } from "./history";
 import { ADVICE, LEVELS, adviceOf, colourOf, levelOf } from "./levels";
 import type { Advice, Level } from "./levels";
 import { browserLanguage, translate } from "./localize/localize";
+import { lookHeader } from "./look";
 import { heightOf, rowsOf } from "./size";
 import type { ChartSize, Layout, Parts } from "./size";
 import { SUN_SIZE, sun } from "./sun";
@@ -56,6 +57,7 @@ registry.customCards.push({
 
 /** How often the recorder is asked again. Hourly statistics change once an hour. */
 const REFRESH_INTERVAL = 15 * 60_000;
+const DAY_RECHECK = 60_000;
 /** Today's peak needs the readings since midnight, so at least a day of them is always read. */
 const TODAY_HOURS = 24;
 /** The least the charts' top stands for: index 3, from which protection is needed. */
@@ -64,8 +66,6 @@ const CHART_FLOOR = 3;
 const COLUMNS: Record<Layout, [number, number, number]> = { normal: [9, 12, 12], compact: [6, 6, 9], upright: [4, 4, 5] };
 /** The most lines an advice is tried at before it is cut shorter. */
 const ADVICE_LINES = 6;
-/** The header's icon when the configuration names none. */
-const HEADER_ICON = "mdi:weather-sunny";
 
 /**
  * Cuts the advice to the lines the card has room for, which only a translation longer than the card's rows needs, or
@@ -201,13 +201,17 @@ export class CompactUvIndexCard extends LitElement {
         }
     }
 
-    /** Whether the recorder is to be asked again: never asked, asked too long ago, or the day has changed since. */
+    /**
+     * Whether the recorder is to be asked again: never asked, asked too long ago, or the day has changed since. The
+     * day is checked at most once a minute, as a failed read keeps yesterday's days, and every render would ask again.
+     */
     private isStale(): boolean {
-        if (this.fetchedAt === 0 || Date.now() - this.fetchedAt >= REFRESH_INTERVAL) {
+        const since = Date.now() - this.fetchedAt;
+        if (this.fetchedAt === 0 || since >= REFRESH_INTERVAL) {
             return true;
         }
         const last = this.days?.[this.days.length - 1];
-        return last !== undefined && last.day !== this.today();
+        return since >= DAY_RECHECK && last !== undefined && last.day !== this.today();
     }
 
     private today(): string {
@@ -226,16 +230,17 @@ export class CompactUvIndexCard extends LitElement {
         const now = Date.now();
         const count = this.daysNeeded();
         const hours = Math.max(TODAY_HOURS, option(config, "show_hourly_chart") ? this.chartHours() : 0);
-        const warned = <T>(promise: Promise<T>) =>
+        // A failed read keeps what is already shown until the next one, rather than blanking it for 15 minutes.
+        const orShown = <T>(promise: Promise<T>, shown: T) =>
             promise.catch((error: unknown) => {
-                console.warn("compact-uv-index-card: the recorder didn't answer", error);
-                return undefined;
+                console.warn("compact-uv-index-card: could not read the recorder", error);
+                return shown;
             });
         try {
             const [days, points] = await Promise.all([
-                count > 0 ? warned(fetchDays(hass, config.entity, count, now)) : undefined,
+                count > 0 ? orShown<DayPeak[] | undefined>(fetchDays(hass, config.entity, count, now), this.days) : undefined,
                 // Without the readings, today's peak is the sensor's own value rather than a dash.
-                warned(fetchPoints(hass, config.entity, hours, now)).then((answer) => answer ?? []),
+                orShown(fetchPoints(hass, config.entity, hours, now), this.points ?? []),
             ]);
             if (config === this.config) {
                 this.days = days;
@@ -283,11 +288,17 @@ export class CompactUvIndexCard extends LitElement {
         return { rows, pixels: config[`${chart}_chart_height`] };
     }
 
+    /** The header's title, the card's own when the option is left out. A blank title is no title. */
+    private headerTitle(): string {
+        // In YAML a title may be a bare number.
+        return this.config?.title ? String(this.config.title).trim() : this.text("common.index");
+    }
+
     private parts(): Parts {
         const config = this.config;
         return {
             layout: config ? layoutOf(config) : "normal",
-            header: !!config && option(config, "show_header"),
+            header: !!config && option(config, "show_header") && (this.headerTitle() !== "" || !!config.icon),
             advice: !!config && option(config, "show_advice"),
             peaks: this.showsPeaks(),
             charts: [this.chartSize("daily"), this.chartSize("hourly")].filter((size): size is ChartSize => size !== undefined),
@@ -328,12 +339,10 @@ export class CompactUvIndexCard extends LitElement {
             return nothing;
         }
         const config = this.config;
-        if (!config.entity) {
-            return html`<ha-card><div class="missing">${this.text("common.no_sensor")}</div></ha-card>`;
-        }
-        const entity = this.hass.states[config.entity];
+        const entity = config.entity ? this.hass.states[config.entity] : undefined;
         if (!entity) {
-            return html`<ha-card><div class="missing">${this.text("common.no_entity")} ${config.entity}</div></ha-card>`;
+            const problem = config.entity ? `${this.text("common.no_entity")} ${config.entity}` : this.text("common.no_sensor");
+            return html`<ha-card style="height: ${heightOf(this.rows())}px"><div class="missing">${problem}</div></ha-card>`;
         }
 
         const language = this.language();
@@ -349,63 +358,43 @@ export class CompactUvIndexCard extends LitElement {
         const showAdvice = option(config, "show_advice");
         const advice = showAdvice ? adviceOf(level) : null;
         const adviceText = advice ? this.text(`advice.${advice}`) : "";
-        const tappable = isTappable(config);
-        const layout = layoutOf(config);
-        const sizes = this.parts();
+        const { layout, header, charts } = this.parts();
         // Without a chart that grows, the parts are centred in the card and the gaps between them take up the slack.
-        const loose = sizes.charts.every((chart) => chart.pixels !== undefined);
-        const showHeader = option(config, "show_header");
+        const loose = charts.every((chart) => chart.pixels !== undefined);
+        const indexName = this.text("common.index");
+        const peakName = this.text("common.peak");
+        const unit = layout === "normal" && header ? this.text("common.index_unit") : "";
+        const said = [`${indexName} ${now}`, showLevel ? levelText : "", `${peakName} ${peakText}`].filter(Boolean).join(", ");
+        const gauge = html`<div class="sun">
+                <svg viewBox="0 0 ${SUN_SIZE} ${SUN_SIZE}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                    ${sun({ value: shownValue(value, precision), glowing: value !== null && value > 0 && option(config, "animate_sun") })}
+                </svg>
+            </div>
+            <div class="figures">
+                ${layout === "normal" && !header ? html`<span class="label" title=${indexName}>${indexName}</span>` : nothing}
+                <span class="value" title=${[now, unit].filter(Boolean).join(" ")}
+                    >${now}${unit ? html`<span class="unit">${unit}</span>` : nothing}${showLevel && level ? this.levelBars(level, levelText) : nothing}</span
+                >
+                ${
+                    showLevel && level && layout !== "compact"
+                        ? html`<span class="level" title=${levelText} style="--level-color: ${colourOf(level)}">${levelText}</span>`
+                        : nothing
+                }
+                <span class="peak" title="${peakName} ${peakText}"
+                    ><span class="name">${layout === "normal" ? peakName : this.text("common.peak_short")}</span> <b>${peakText}</b></span
+                >
+            </div>`;
         const parts = [
-            showHeader ? this.header() : nothing,
-            html`<div class="gauge">
-                <div class="sun">
-                    <svg viewBox="0 0 ${SUN_SIZE} ${SUN_SIZE}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-                        ${sun({ value: shownValue(value, precision), glowing: value !== null && value > 0 && option(config, "animate_sun") })}
-                    </svg>
-                </div>
-                <div class="figures">
-                    ${layout === "normal" && !showHeader ? html`<span class="label">${this.text("common.index")}</span>` : nothing}
-                    <span class="value"
-                        >${now}${layout === "normal" && showHeader ? html`<span class="unit">${this.text("common.index_unit")}</span>` : nothing}${showLevel && level ? this.levelBars(level, levelText) : nothing}</span
-                    >
-                    ${
-                        showLevel && level && layout !== "compact"
-                            ? html`<span class="level" style="--level-color: ${colourOf(level)}">${levelText}</span>`
-                            : nothing
-                    }
-                    <span class="peak"
-                        ><span class="name">${this.text(layout === "compact" ? "common.peak_short" : "common.peak")}</span>
-                        <b>${peakText}</b></span
-                    >
-                </div>
-            </div>`,
-            showAdvice ? this.advice(advice, level) : nothing,
+            header ? this.header() : nothing,
+            this.opener("gauge", said, gauge),
+            showAdvice ? this.opener("advice", adviceText, this.advice(advice, level)) : nothing,
             this.peaks(days, language, precision),
             this.dailyChart(days, language, precision),
             this.hourlyChart(entity, language, precision),
         ].filter((part) => part !== nothing);
 
         return html`
-            <ha-card
-                class=${tappable ? "tappable" : ""}
-                style=${[this.colours(), this.ownHeight()].filter(Boolean).join("; ")}
-                role=${tappable ? "button" : nothing}
-                tabindex=${tappable ? "0" : nothing}
-                aria-label=${[
-                    `${this.text("common.index")} ${now}`,
-                    showLevel ? levelText : "",
-                    `${this.text("common.peak")} ${peakText}`,
-                    adviceText,
-                ]
-                    .filter(Boolean)
-                    .join(", ")}
-                @pointerdown=${() => this.gestures.pointerDown()}
-                @pointerup=${() => this.gestures.pointerUp()}
-                @pointercancel=${() => this.gestures.pointerUp()}
-                @pointerleave=${() => this.gestures.pointerUp()}
-                @click=${() => this.gestures.click()}
-                @keydown=${(event: KeyboardEvent) => this.gestures.key(event)}
-            >
+            <ha-card style=${[this.colours(), this.ownHeight()].filter(Boolean).join("; ")}>
                 <div class="content ${layout} ${loose ? "loose" : ""}">
                     <i class="edge"></i>
                     ${parts.map((part, index) => (index === 0 ? part : html`<i class="gap"></i>${part}`))}
@@ -413,6 +402,35 @@ export class CompactUvIndexCard extends LitElement {
                 </div>
             </ha-card>
         `;
+    }
+
+    /**
+     * A part of the card that opens the sensor, with the card's actions. One with no name has nothing to say, as the
+     * advice without a reading, so a keyboard and a screen reader pass it by.
+     */
+    private opener(name: string, label: string, content: TemplateResult): TemplateResult {
+        if (!this.config || !isTappable(this.config)) {
+            return html`<div class=${name}>${content}</div>`;
+        }
+        return html`<div
+            class="${name} opens"
+            role=${label ? "button" : nothing}
+            tabindex=${label ? "0" : nothing}
+            aria-label=${label || nothing}
+            @pointerdown=${(event: PointerEvent) => this.gestures.pointerDown(event)}
+            @pointerup=${() => this.gestures.pointerUp()}
+            @pointercancel=${() => this.gestures.pointerUp()}
+            @pointerleave=${() => this.gestures.pointerUp()}
+            @click=${() => this.gestures.click()}
+            @keydown=${(event: KeyboardEvent) => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    this.gestures.click();
+                }
+            }}
+        >
+            ${content}
+        </div>`;
     }
 
     /**
@@ -427,20 +445,19 @@ export class CompactUvIndexCard extends LitElement {
                     ><span class="words">${this.text(`advice.${advice}`)}</span></span
                 >
             </div>`;
-        return html`<div class="advice">${ADVICE.map((advice) => line(advice, advice === shown))}</div>`;
+        return html`${ADVICE.map((advice) => line(advice, advice === shown))}`;
     }
 
-    /** Five bars of rising height, one for each level, as many lit as the level reaches, each in its colour. */
-    /** The header's title and icon, the card's own when the options are left out. A blank title is no title. */
     private header(): TemplateResult {
-        const title = this.config?.title ? this.config.title.trim() : this.text("common.index");
-        const icon = this.config && option(this.config, "show_icon") ? this.config.icon?.trim() || HEADER_ICON : "";
-        return html`<div class="header">
-            ${icon ? html`<span class="badge"><ha-icon .icon=${icon}></ha-icon></span>` : nothing}
-            <span class="title">${title}</span>
+        const icon = this.config?.icon;
+        const title = this.headerTitle();
+        return html`<div class="look-header">
+            ${icon ? html`<span class="look-disc"><ha-icon .icon=${icon}></ha-icon></span>` : nothing}
+            ${title ? html`<span class="look-title" title=${title}>${title}</span>` : nothing}
         </div>`;
     }
 
+    /** Five bars of rising height, one for each level, as many lit as the level reaches, each in its colour. */
     private levelBars(level: Level, text: string): TemplateResult {
         const reached = LEVELS.indexOf(level);
         return html`<span class="levels" title=${text} role="img" aria-label=${text}
@@ -461,15 +478,18 @@ export class CompactUvIndexCard extends LitElement {
         ];
         // The long names are for the normal layout, which has the width for them.
         const short = layoutOf(config) === "normal" ? "" : "_short";
-        return html`<div class="peaks">
-            ${wanted.map(
-                ([name, peak]) =>
-                    html`<span class="past"
+        const said = wanted.map(([name, peak]) => `${this.text(`common.${name}`)} ${indexText(peak, language, precision)}`);
+        return this.opener(
+            "peaks",
+            said.join(", "),
+            html`${wanted.map(
+                ([name, peak], index) =>
+                    html`<span class="past" title=${said[index]}
                         ><span class="name">${this.text(`common.${name}${short}`)}</span
                         ><b>${indexText(peak, language, precision)}</b></span
                     >`,
-            )}
-        </div>`;
+            )}`,
+        );
     }
 
     private dailyChart(days: DayPeak[] | undefined, language: string, precision?: number): TemplateResult | typeof nothing {
@@ -490,7 +510,7 @@ export class CompactUvIndexCard extends LitElement {
             time: day.time,
             value: day.peak,
             colour: colourOf(levelOf(shownValue(day.peak, precision)) ?? "low"),
-            label: `${date.format(day.time)}: ${indexText(day.peak, language, precision)}`,
+            label: () => `${date.format(day.time)}: ${indexText(day.peak, language, precision)}`,
         }));
         return html`<compact-uv-index-chart
             class="chart daily-chart"
@@ -532,7 +552,7 @@ export class CompactUvIndexCard extends LitElement {
             time: Math.max(point.time, start),
             value: point.value,
             colour: colourOf(levelOf(shownValue(point.value, precision)) ?? "low"),
-            label: `${time.format(point.time)}: ${indexText(point.value, language, precision)}`,
+            label: () => `${time.format(point.time)}: ${indexText(point.value, language, precision)}`,
         }));
         return html`<compact-uv-index-chart
             class="chart hourly-chart"
@@ -596,429 +616,445 @@ export class CompactUvIndexCard extends LitElement {
     }
 
     static get styles(): CSSResultGroup {
-        return css`
-            :host {
-                display: block;
-                height: 100%;
-                --tint: var(--secondary-text-color);
-            }
-
-            ha-card {
-                display: block;
-                height: 100%;
-                box-sizing: border-box;
-                overflow: hidden;
-            }
-
-            ha-card.tappable {
-                cursor: pointer;
-            }
-
-            ha-card:focus-visible {
-                outline: 2px solid var(--primary-color);
-                outline-offset: -2px;
-            }
-
-            /*
-             * The parts in a column, with a gap between each two and an edge above and below. The compact and upright
-             * layouts have less padding, as they are for narrow cards.
-             */
-            .content {
-                display: flex;
-                flex-direction: column;
-                height: 100%;
-                box-sizing: border-box;
-                padding: 16px;
-                overflow: hidden;
-                --sun: 84px;
-            }
-            .content.compact,
-            .content.upright {
-                padding: 12px;
-            }
-            /* A row less its padding is 32 px: the sun's height, and the two lines of text beside it. */
-            .content.compact {
-                --sun: 32px;
-            }
-            .content.upright {
-                --sun: 56px;
-            }
-
-            .gap,
-            .edge {
-                display: block;
-                flex: none;
-            }
-            .gap {
-                height: 10px;
-            }
-            /* With no chart to take the spare room, the gaps grow first, by up to 12 px each, and the edges take the rest. */
-            .loose .gap {
-                flex: 1000 0 10px;
-                height: auto;
-                max-height: 22px;
-            }
-            .loose .edge {
-                flex: 1 0 0;
-            }
-
-            /* The header row and its title, as on every card: 32 px high, the icon in a disc before the title. */
-            .header {
-                flex: none;
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                height: 32px;
-                min-width: 0;
-            }
-            .title {
-                min-width: 0;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-                font-size: 20px;
-                line-height: 24px;
-                font-weight: 400;
-                color: var(--primary-text-color);
-            }
-            /* Flex boxes without a line height: an inline icon's line box sits it below the disc's centre. */
-            .badge {
-                flex: none;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                line-height: 0;
-                width: 32px;
-                height: 32px;
-                border-radius: 50%;
-                background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
-                color: var(--uv-index-outline-color, var(--state-icon-color, var(--secondary-text-color)));
-                --mdc-icon-size: 20px;
-            }
-            .badge ha-icon {
-                display: flex;
-            }
-
-            .gauge {
-                flex: none;
-                display: flex;
-                align-items: center;
-                gap: 14px;
-                min-width: 0;
-            }
-            .compact .gauge {
-                gap: 10px;
-            }
-            .upright .gauge {
-                flex-direction: column;
-                gap: 6px;
-            }
-
-            .sun {
-                flex: none;
-                width: var(--sun);
-                height: var(--sun);
-            }
-
-            .sun svg {
-                display: block;
-                width: 100%;
-                height: 100%;
-                overflow: visible;
-            }
-
-            .ray {
-                stroke: var(--divider-color, rgba(127, 127, 127, 0.3));
-                stroke-width: 4px;
-                stroke-linecap: round;
-                transition: stroke 0.6s ease;
-            }
-
-            .glow {
-                animation: glow 3s ease-in-out infinite;
-            }
-
-            /* A slow breath rather than a blink, so the rays still read as lit at every moment. */
-            @keyframes glow {
-                50% {
-                    opacity: 0.75;
+        return [
+            lookHeader,
+            css`
+                :host {
+                    display: block;
+                    height: 100%;
+                    --tint: var(--secondary-text-color);
                 }
-            }
 
-            .disc {
-                fill: none;
-                stroke: var(--uv-index-outline-color, var(--secondary-text-color));
-                stroke-width: 2.5px;
-                transition: fill 0.6s ease;
-            }
-
-            /* A text that doesn't fit its line is cut short. */
-            .figures {
-                flex: 1 1 auto;
-                display: flex;
-                flex-direction: column;
-                min-width: 0;
-            }
-            .upright .figures {
-                flex: none;
-                align-items: center;
-                width: 100%;
-                text-align: center;
-            }
-
-            .label,
-            .value,
-            .level,
-            .name {
-                max-width: 100%;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
-            .label {
-                font-size: 12px;
-                line-height: 16px;
-                color: var(--secondary-text-color);
-            }
-
-            .value {
-                font-size: 22px;
-                line-height: 26px;
-                font-weight: 500;
-                color: var(--primary-text-color);
-            }
-            /* With a header, the index is named after its number. */
-            .value .unit {
-                margin-inline-start: 4px;
-                font-size: 12px;
-                font-weight: 400;
-                color: var(--secondary-text-color);
-            }
-            .compact .value {
-                font-size: 18px;
-                line-height: 18px;
-            }
-            .compact .peak {
-                font-size: 12px;
-                line-height: 14px;
-            }
-
-            /*
-             * The level's name in its colour, mixed with the text colour so that yellow stays readable on a light
-             * theme and doesn't glare on a dark one.
-             */
-            .level {
-                font-size: 14px;
-                line-height: 18px;
-                font-weight: 500;
-                color: color-mix(in srgb, var(--level-color) 70%, var(--primary-text-color));
-            }
-            /* A name of two words takes two lines when the card is too narrow for one. */
-            .upright .level {
-                white-space: normal;
-            }
-
-            .peak {
-                display: flex;
-                gap: 4px;
-                max-width: 100%;
-                min-width: 0;
-                font-size: 13px;
-                line-height: 18px;
-                color: var(--secondary-text-color);
-            }
-            .peak b {
-                flex: none;
-                font-weight: 500;
-                color: var(--primary-text-color);
-            }
-            /* The number goes on a line of its own when it doesn't fit beside its name. */
-            .upright .peak {
-                flex-wrap: wrap;
-                justify-content: center;
-            }
-
-            /*
-             * The bars stand on the text's baseline and reach the top of its digits, whatever the font: an inline
-             * flex box sits on the baseline, and a cap is the height of a capital or a digit.
-             */
-            .levels {
-                display: inline-flex;
-                align-items: flex-end;
-                vertical-align: baseline;
-                gap: 2px;
-                height: 0.7em;
-                height: 1cap;
-                margin-inline-start: 6px;
-            }
-
-            .levels i {
-                display: block;
-                width: 3px;
-                border-radius: 1px;
-                background: var(--divider-color, rgba(127, 127, 127, 0.3));
-            }
-
-            .levels i:nth-child(1) {
-                height: 30%;
-            }
-            .levels i:nth-child(2) {
-                height: 47%;
-            }
-            .levels i:nth-child(3) {
-                height: 65%;
-            }
-            .levels i:nth-child(4) {
-                height: 82%;
-            }
-            .levels i:nth-child(5) {
-                height: 100%;
-            }
-
-            /*
-             * Every wording of the advice lies in the same cell, only the level's own seen, so the advice has the
-             * height of its longest wording at this width and sits in the middle of it.
-             */
-            .advice {
-                flex: none;
-                display: grid;
-                align-items: center;
-                min-width: 0;
-                font-size: 13px;
-                line-height: 18px;
-                color: var(--secondary-text-color);
-            }
-            .normal .advice {
-                margin-inline-start: 5px;
-            }
-            .upright .advice {
-                font-size: 12px;
-                line-height: 16px;
-            }
-
-            .line {
-                grid-area: 1 / 1;
-                min-width: 0;
-                visibility: hidden;
-            }
-            .line.shown {
-                visibility: visible;
-            }
-
-            /* Cut to the lines fitAdvice() finds room for. */
-            .cut {
-                position: relative;
-                display: -webkit-box;
-                -webkit-box-orient: vertical;
-                -webkit-line-clamp: var(--advice-lines, none);
-                overflow: hidden;
-            }
-
-            .dot {
-                width: 8px;
-                height: 8px;
-                border-radius: 50%;
-            }
-            /* Beside the first line, with the lines after it indented to the text. */
-            .normal .cut {
-                padding-inline-start: 16px;
-            }
-            .normal .dot {
-                position: absolute;
-                inset-inline-start: 0;
-                top: 5px;
-            }
-            /* A part of the first line, so the two are centred together. */
-            .compact .cut {
-                text-align: center;
-            }
-            .compact .dot {
-                display: inline-block;
-                margin: 0 8px 1px 0;
-                vertical-align: middle;
-            }
-            /* Above the text. */
-            .upright .cut {
-                padding-top: 12px;
-                text-align: center;
-            }
-            .upright .dot {
-                position: absolute;
-                top: 0;
-                left: calc(50% - 4px);
-            }
-
-            /* The peaks in equal columns, each its name over its value, with a thin line between them. */
-            .peaks {
-                flex: none;
-                display: flex;
-                border: 1px solid color-mix(in srgb, var(--tint) 22%, transparent);
-                border-radius: 7px;
-                background: color-mix(in srgb, var(--tint) 6%, transparent);
-            }
-            .past {
-                flex: 1;
-                min-width: 0;
-                padding: 5px 8px;
-                font-size: 11px;
-                line-height: 15px;
-                color: var(--secondary-text-color);
-            }
-            .past + .past {
-                border-inline-start: 1px solid color-mix(in srgb, var(--tint) 12%, transparent);
-            }
-            .past .name {
-                display: block;
-            }
-            .past b {
-                display: block;
-                font-size: 14px;
-                line-height: 19px;
-                font-weight: 500;
-                color: var(--primary-text-color);
-            }
-            /* One to a row, the name left and the value right. */
-            .upright .peaks {
-                flex-direction: column;
-            }
-            .upright .past {
-                flex: none;
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 8px;
-                padding: 1px 8px;
-            }
-            .upright .past + .past {
-                border-inline-start: 0;
-                border-top: 1px solid color-mix(in srgb, var(--tint) 12%, transparent);
-            }
-            .upright .past b {
-                flex: none;
-                font-size: 13px;
-            }
-
-            /* A chart gives way before the advice is cut, but only so far. */
-            .chart {
-                min-height: 32px;
-            }
-
-            .missing {
-                padding: 12px 16px;
-                color: var(--error-color);
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-                .ray,
-                .disc {
+                ha-card {
+                    display: flex;
+                    flex-direction: column;
+                    box-sizing: border-box;
+                    overflow: hidden;
                     transition: none;
                 }
-                .glow {
-                    animation: none;
+
+                /*
+                 * The parts in a column, with a gap between each two and an edge above and below. The padding is 16 px
+                 * with the card's border, and 12 px in the compact and upright layouts, which are for narrow cards. The
+                 * border is taken off in the margin, as a panel view sets its width to a 0 without a unit. That makes
+                 * the sum invalid, which leaves a margin at 0 but would leave the padding at 0 too.
+                 */
+                .content {
+                    display: flex;
+                    flex-direction: column;
+                    flex: 1 1 auto;
+                    min-height: 0;
+                    box-sizing: border-box;
+                    margin: calc(0px - var(--ha-card-border-width, 1px));
+                    padding: 16px;
+                    overflow: hidden;
+                    --sun: 84px;
                 }
-            }
-        `;
+                .content.compact,
+                .content.upright {
+                    padding: 12px;
+                }
+                /* A row less its padding is 32 px: the sun's height, and the two lines of text beside it. */
+                .content.compact {
+                    --sun: 32px;
+                }
+                .content.upright {
+                    --sun: 56px;
+                }
+
+                .gap,
+                .edge {
+                    display: block;
+                    flex: none;
+                }
+                .gap {
+                    height: 10px;
+                }
+                /* With no chart to take the spare room, the gaps grow first, by up to 12 px each, and the edges take the rest. */
+                .loose .gap {
+                    flex: 1000 0 10px;
+                    height: auto;
+                    max-height: 22px;
+                }
+                .loose .edge {
+                    flex: 1 0 0;
+                }
+
+                /* The header's icon is in the sun's outline colour when one is given. */
+                .look-disc {
+                    color: var(--uv-index-outline-color, var(--state-icon-color, var(--secondary-text-color)));
+                }
+
+                .gauge {
+                    flex: none;
+                    display: flex;
+                    align-items: center;
+                    gap: 14px;
+                    min-width: 0;
+                }
+                .compact .gauge {
+                    gap: 10px;
+                }
+                .upright .gauge {
+                    flex-direction: column;
+                    gap: 6px;
+                }
+
+                .sun {
+                    flex: none;
+                    width: var(--sun);
+                    height: var(--sun);
+                }
+
+                .sun svg {
+                    display: block;
+                    width: 100%;
+                    height: 100%;
+                    overflow: visible;
+                }
+
+                .ray {
+                    stroke: var(--divider-color, rgba(127, 127, 127, 0.3));
+                    stroke-width: 4px;
+                    stroke-linecap: round;
+                    transition: stroke 0.6s ease;
+                }
+
+                .glow {
+                    animation: glow 3s ease-in-out infinite;
+                }
+
+                /* A slow breath rather than a blink, so the rays still read as lit at every moment. */
+                @keyframes glow {
+                    50% {
+                        opacity: 0.75;
+                    }
+                }
+
+                .disc {
+                    fill: none;
+                    stroke: var(--uv-index-outline-color, var(--secondary-text-color));
+                    stroke-width: 2.5px;
+                    transition: fill 0.6s ease;
+                }
+
+                /* A text that doesn't fit its line is cut short. */
+                .figures {
+                    flex: 1 1 auto;
+                    display: flex;
+                    flex-direction: column;
+                    min-width: 0;
+                }
+                .upright .figures {
+                    flex: none;
+                    align-items: center;
+                    width: 100%;
+                    text-align: center;
+                }
+
+                .label,
+                .value,
+                .level,
+                .name {
+                    max-width: 100%;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                }
+
+                .label {
+                    font-size: 12px;
+                    line-height: 16px;
+                    color: var(--secondary-text-color);
+                }
+
+                .value {
+                    font-size: 22px;
+                    line-height: 26px;
+                    font-weight: 500;
+                    color: var(--primary-text-color);
+                }
+                /* With a header, the index is named after its number. */
+                .value .unit {
+                    margin-inline-start: 4px;
+                    font-size: 12px;
+                    font-weight: 400;
+                    color: var(--secondary-text-color);
+                }
+                .compact .value {
+                    font-size: 18px;
+                    line-height: 18px;
+                }
+                .compact .peak {
+                    font-size: 12px;
+                    line-height: 14px;
+                }
+
+                /*
+                 * The level's name in its colour, mixed with the text colour so that yellow stays readable on a light
+                 * theme and doesn't glare on a dark one.
+                 */
+                .level {
+                    font-size: 14px;
+                    line-height: 18px;
+                    font-weight: 500;
+                    color: color-mix(in srgb, var(--level-color) 70%, var(--primary-text-color));
+                }
+                /* A name of two words takes two lines when the card is too narrow for one. */
+                .upright .level {
+                    font-size: 13px;
+                    white-space: normal;
+                }
+
+                .peak {
+                    display: flex;
+                    gap: 4px;
+                    max-width: 100%;
+                    min-width: 0;
+                    font-size: 13px;
+                    line-height: 18px;
+                    color: var(--secondary-text-color);
+                }
+                .peak b {
+                    flex: none;
+                    font-weight: 500;
+                    color: var(--primary-text-color);
+                }
+                /* The number goes on a line of its own when it doesn't fit beside its name. */
+                .upright .peak {
+                    font-size: 12px;
+                    flex-wrap: wrap;
+                    justify-content: center;
+                }
+
+                /*
+                 * The bars stand on the text's baseline and reach the top of its digits, whatever the font: an inline
+                 * flex box sits on the baseline, and a cap is the height of a capital or a digit.
+                 */
+                .levels {
+                    display: inline-flex;
+                    align-items: flex-end;
+                    vertical-align: baseline;
+                    gap: 2px;
+                    height: 0.7em;
+                    height: 1cap;
+                    margin-inline-start: 6px;
+                }
+
+                .levels i {
+                    display: block;
+                    width: 3px;
+                    border-radius: 1px;
+                    background: var(--divider-color, rgba(127, 127, 127, 0.3));
+                }
+
+                .levels i:nth-child(1) {
+                    height: 30%;
+                }
+                .levels i:nth-child(2) {
+                    height: 47%;
+                }
+                .levels i:nth-child(3) {
+                    height: 65%;
+                }
+                .levels i:nth-child(4) {
+                    height: 82%;
+                }
+                .levels i:nth-child(5) {
+                    height: 100%;
+                }
+
+                /*
+                 * Every wording of the advice lies in the same cell, only the level's own seen, so the advice has the
+                 * height of its longest wording at this width and sits in the middle of it.
+                 */
+                .advice {
+                    flex: none;
+                    display: grid;
+                    align-items: center;
+                    min-width: 0;
+                    font-size: 13px;
+                    line-height: 18px;
+                    color: var(--secondary-text-color);
+                }
+                .normal .advice {
+                    margin-inline-start: 5px;
+                }
+                .upright .advice {
+                    font-size: 12px;
+                    line-height: 16px;
+                }
+
+                .line {
+                    grid-area: 1 / 1;
+                    min-width: 0;
+                    visibility: hidden;
+                }
+                .line.shown {
+                    visibility: visible;
+                }
+
+                /* Cut to the lines fitAdvice() finds room for. */
+                .cut {
+                    position: relative;
+                    display: -webkit-box;
+                    -webkit-box-orient: vertical;
+                    -webkit-line-clamp: var(--advice-lines, none);
+                    overflow: hidden;
+                }
+
+                .dot {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 50%;
+                }
+                /* Beside the first line, with the lines after it indented to the text. */
+                .normal .cut {
+                    padding-inline-start: 16px;
+                }
+                .normal .dot {
+                    position: absolute;
+                    inset-inline-start: 0;
+                    top: 5px;
+                }
+                /* A part of the first line, so the two are centred together. */
+                .compact .cut {
+                    text-align: center;
+                }
+                .compact .dot {
+                    display: inline-block;
+                    margin: 0 8px 1px 0;
+                    vertical-align: middle;
+                }
+                /* Above the text. */
+                .upright .cut {
+                    padding-top: 12px;
+                    text-align: center;
+                }
+                .upright .dot {
+                    position: absolute;
+                    top: 0;
+                    left: calc(50% - 4px);
+                }
+
+                /* The peaks in equal columns, each its name over its value, with a thin line between them. */
+                .peaks {
+                    flex: none;
+                    display: flex;
+                    border: 1px solid color-mix(in srgb, var(--tint) 22%, transparent);
+                    border-radius: 7px;
+                    background: color-mix(in srgb, var(--tint) 6%, transparent);
+                }
+                .past {
+                    flex: 1;
+                    min-width: 0;
+                    padding: 5px 8px;
+                    font-size: 11px;
+                    line-height: 15px;
+                    color: var(--secondary-text-color);
+                }
+                .compact .past {
+                    padding: 5px;
+                }
+                .past + .past {
+                    border-inline-start: 1px solid color-mix(in srgb, var(--tint) 12%, transparent);
+                }
+                .past .name {
+                    display: block;
+                }
+                .past b {
+                    display: block;
+                    font-size: 14px;
+                    line-height: 19px;
+                    font-weight: 500;
+                    color: var(--primary-text-color);
+                }
+                /* One to a row, the name left and the value right. */
+                .upright .peaks {
+                    flex-direction: column;
+                }
+                .upright .past {
+                    flex: none;
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 4px;
+                    padding: 1px 6px;
+                }
+                .upright .past + .past {
+                    border-inline-start: 0;
+                    border-top: 1px solid color-mix(in srgb, var(--tint) 12%, transparent);
+                }
+                .upright .past b {
+                    flex: none;
+                    font-size: 13px;
+                    line-height: 17px;
+                }
+
+                /* A chart gives way before the advice is cut, but only to the least a step's value fits in. */
+                .chart {
+                    min-height: 20px;
+                }
+
+                /* The lit area of a part that opens the sensor is drawn behind it, reaching a little past its texts. */
+                .opens {
+                    position: relative;
+                    isolation: isolate;
+                    cursor: pointer;
+                    border-radius: 8px;
+                }
+                .opens:focus {
+                    outline: none;
+                }
+                .opens:focus-visible {
+                    outline: 2px solid var(--primary-color);
+                    outline-offset: 1px;
+                }
+                .opens:not(.peaks)::before {
+                    content: "";
+                    position: absolute;
+                    z-index: -1;
+                    inset: 0 -6px;
+                    border-radius: 8px;
+                }
+                .advice.opens::before {
+                    inset-block: -4px;
+                }
+                /* As far to the start as the sun's, past the dot's indent. */
+                .normal .advice.opens::before {
+                    inset-inline-start: -11px;
+                }
+                @media (hover: hover) {
+                    .opens:hover::before,
+                    .peaks.opens:hover {
+                        background: color-mix(in srgb, var(--tint) 12%, transparent);
+                    }
+                }
+
+                .missing {
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    height: 100%;
+                    box-sizing: border-box;
+                    padding: 0 16px;
+                    font-size: 13px;
+                    line-height: 18px;
+                    text-align: center;
+                    color: var(--secondary-text-color);
+                }
+
+                @media (prefers-reduced-motion: reduce) {
+                    .ray,
+                    .disc {
+                        transition: none;
+                    }
+                    .glow {
+                        animation: none;
+                    }
+                }
+            `,
+        ];
     }
 }
 

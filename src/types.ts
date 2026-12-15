@@ -3,7 +3,13 @@ import { browserLanguage, translate } from "./localize/localize";
 import { LAYOUTS } from "./size";
 import type { Layout } from "./size";
 
-export interface CompactUvIndexCardConfig extends LovelaceCardConfig {
+export interface ActionsConfig {
+    tap_action?: ActionConfig;
+    hold_action?: ActionConfig;
+    double_tap_action?: ActionConfig;
+}
+
+export interface CompactUvIndexCardConfig extends LovelaceCardConfig, ActionsConfig {
     /** The UV index now. */
     entity: string;
     border_colour?: string;
@@ -21,8 +27,7 @@ export interface CompactUvIndexCardConfig extends LovelaceCardConfig {
     show_header?: boolean;
     /** The header's title. Left out, it is the card's own, and blank, there is none. */
     title?: string;
-    show_icon?: boolean;
-    /** The header's icon. Left out, it is the card's own. */
+    /** An icon before the header's title. None unless given. */
     icon?: string;
     /** Each day's highest index, as bars, over `daily_chart_days` days. Off by default. */
     show_daily_chart?: boolean;
@@ -36,10 +41,6 @@ export interface CompactUvIndexCardConfig extends LovelaceCardConfig {
     hourly_chart_hours?: number;
     hourly_chart_rows?: number;
     hourly_chart_height?: number;
-
-    tap_action?: ActionConfig;
-    hold_action?: ActionConfig;
-    double_tap_action?: ActionConfig;
 }
 
 /** The options' defaults, which the card and the editor both go by. */
@@ -49,7 +50,6 @@ export const DEFAULTS = {
     show_advice: true,
     show_peaks: false,
     show_header: false,
-    show_icon: true,
     show_daily_chart: false,
     daily_chart_days: 14,
     daily_chart_rows: 1,
