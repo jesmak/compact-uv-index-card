@@ -131,7 +131,7 @@ export class CompactUvIndexCardEditor extends LitElement {
                 .data=${data}
                 .schema=${schema(language, data, text)}
                 .computeLabel=${(entry: SchemaEntry) => text(`editor.${entry.name}`)}
-                .computeHelper=${(entry: SchemaEntry) => helperOf(text, entry.name)}
+                .computeHelper=${(entry: SchemaEntry) => helperOf(text, entry.name, text("common.index"))}
                 @value-changed=${this.valueChanged}
             ></ha-form>
         `;

@@ -787,6 +787,208 @@ var lookTip = /* @__PURE__ */ (() => i`
         display: none;
     }
 `)();
+var PROBLEM_ICONS = {
+  /** Nothing has been chosen in the card's settings yet. */
+  setup: "mdi:cog-outline",
+  /** What is chosen doesn't exist, or the card can't draw it. */
+  missing: "mdi:help-circle-outline",
+  /** It exists, but has no data right now. */
+  unavailable: "mdi:cloud-off-outline"
+};
+var IDS_GAP_PX = 6;
+var IDS_EDGE_PX = 8;
+var lookMessage = /* @__PURE__ */ (() => i`
+    .look-message {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        font-size: 13px;
+        line-height: 18px;
+        color: var(--secondary-text-color);
+        --mdc-icon-size: 20px;
+    }
+
+    .look-message > ha-icon {
+        flex: none;
+        display: flex;
+    }
+
+    .look-message-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .look-header + .look-message:not(.look-middle) {
+        margin-top: 8px;
+    }
+
+    .look-message.look-middle {
+        flex: 1 1 auto;
+        box-sizing: border-box;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .look-message.look-middle:not(.look-beside) {
+        flex-direction: column;
+        gap: 6px;
+        --mdc-icon-size: 24px;
+    }
+
+    .look-plot > .look-message.look-middle {
+        position: absolute;
+        inset: 0;
+        padding: 0 12px;
+    }
+
+    /* Beside its icon the text has one line, and the button after it stays whole. */
+    .look-message.look-beside .look-message-text {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .look-message.look-beside .look-message-words {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* A 24 px target that leaves the line 18 px high. */
+    .look-ids-button {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        width: 24px;
+        height: 24px;
+        margin: -3px 0;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        vertical-align: middle;
+        line-height: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        --mdc-icon-size: 16px;
+    }
+
+    .look-ids-button ha-icon {
+        display: flex;
+    }
+
+    .look-ids-button.look-pinned {
+        background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+    }
+
+    .look-ids-button:focus-visible {
+        outline: 2px solid var(--primary-color);
+    }
+
+    @media (hover: hover) {
+        .look-ids-button:hover {
+            background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+        }
+    }
+
+    /* The tooltip's box, in the top layer, where no card clips it. */
+    .look-ids {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        box-sizing: border-box;
+        max-width: calc(100vw - 16px);
+        padding: 6px 8px;
+        border-radius: 8px;
+        border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.25));
+        background: var(--card-background-color, #fff);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        color: var(--primary-text-color);
+        font-size: 11px;
+        line-height: 15px;
+        text-align: start;
+        overflow-wrap: anywhere;
+        user-select: text;
+    }
+`)();
+var shownIds;
+function hideIds() {
+  shownIds?.togglePopover(false);
+}
+function showIds(button) {
+  const popup = button.nextElementSibling;
+  popup.togglePopover(true);
+  const at = button.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = popup;
+  const left = Math.min(at.left + at.width / 2 - width / 2, window.innerWidth - width - IDS_EDGE_PX);
+  const above = at.top - IDS_GAP_PX - height;
+  popup.style.left = `${Math.max(left, IDS_EDGE_PX)}px`;
+  popup.style.top = `${above >= IDS_EDGE_PX ? above : at.bottom + IDS_GAP_PX}px`;
+  shownIds = popup;
+  window.addEventListener("scroll", hideIds, true);
+}
+function enterIds(event) {
+  const button = event.currentTarget;
+  button.popoverTargetElement = button.nextElementSibling;
+  if (event.pointerType === "mouse" && !button.classList.contains("look-pinned")) showIds(button);
+}
+function leaveIds(event) {
+  const button = event.currentTarget;
+  if (event.pointerType === "mouse" && !button.classList.contains("look-pinned")) {
+    button.nextElementSibling.togglePopover(false);
+  }
+}
+function pinIds(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  const button = event.currentTarget;
+  if (button.classList.toggle("look-pinned")) showIds(button);
+  else button.nextElementSibling.togglePopover(false);
+}
+function closingIds(event) {
+  if (event.newState !== "closed") return;
+  const popup = event.currentTarget;
+  popup.previousElementSibling?.classList.remove("look-pinned");
+  if (shownIds === popup) {
+    shownIds = void 0;
+    window.removeEventListener("scroll", hideIds, true);
+  }
+}
+function idsInfo(ids) {
+  return b2`<button
+            class="look-ids-button"
+            type="button"
+            aria-label=${ids.join(", ")}
+            @pointerenter=${enterIds}
+            @pointerleave=${leaveIds}
+            @click=${pinIds}
+        >
+            <ha-icon icon="mdi:information-outline"></ha-icon>
+        </button>
+        <div class="look-ids" popover="auto" @beforetoggle=${closingIds} @click=${(event) => event.stopPropagation()}>
+            ${ids.map((id) => b2`<div>${id}</div>`)}
+        </div>`;
+}
+function message(classes, icon, text, ids) {
+  return b2`<div class="look-message ${classes}">
+        <ha-icon icon=${icon}></ha-icon>
+        <div class="look-message-text">
+            <span class="look-message-words" title=${classes.includes("look-beside") ? text : A}>${text}</span>
+            ${ids.length ? idsInfo(ids) : A}
+        </div>
+    </div>`;
+}
+function problem(kind, text, { ids = [], beside = false } = {}) {
+  return message(beside ? "look-middle look-beside" : "look-middle", PROBLEM_ICONS[kind], text, ids);
+}
+function nothingToShow(icon, text, { middle = false, beside = false } = {}) {
+  return message(`${middle ? "look-middle" : ""} ${middle && beside ? "look-beside" : ""}`.trim(), icon, text, []);
+}
 
 // src/chart.ts
 var WIDTH = 100;
@@ -796,6 +998,9 @@ var PLOT_HEIGHT = 44;
 var MARKS = [3, 6, 8, 11];
 var MARK_GAP = 16;
 var BASELINE_GAP = 9;
+var MESSAGE_PX = 52;
+var MESSAGE_HEADED_PX = 80;
+var HEADING_PX = 54;
 var CompactUvIndexChart = class extends i4 {
   constructor() {
     super(...arguments);
@@ -806,6 +1011,7 @@ var CompactUvIndexChart = class extends i4 {
     this.floor = 1;
     this.heading = "";
     this.caption = false;
+    this.empty = "";
     this.language = "en";
     this.plotHeight = PLOT_HEIGHT;
     this.resizer = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(([entry]) => {
@@ -837,7 +1043,8 @@ var CompactUvIndexChart = class extends i4 {
     const active = this.active === void 0 ? void 0 : this.items[this.active];
     const label = active?.label();
     const x2 = active === void 0 ? 0 : this.xOf(this.active ?? 0);
-    const steps = stepsShown(top, this.plotHeight);
+    const steps = this.empty ? [] : stepsShown(top, this.plotHeight);
+    const headed = !this.caption && !(this.empty && this.plotHeight < HEADING_PX);
     const number = new Intl.NumberFormat(this.language);
     const at = (value) => `--at: ${100 - heightOf(value, top) / HEIGHT * 100}%`;
     return b2`
@@ -845,7 +1052,7 @@ var CompactUvIndexChart = class extends i4 {
                 class="frame ${this.kind}"
                 tabindex="0"
                 role="img"
-                aria-label=${[this.heading, label].filter(Boolean).join(", ")}
+                aria-label=${[this.heading, this.empty, label].filter(Boolean).join(", ")}
                 @pointerdown=${this.point}
                 @pointermove=${this.point}
                 @pointerleave=${(event) => {
@@ -865,7 +1072,8 @@ var CompactUvIndexChart = class extends i4 {
                     </div>
                     ${steps.map((step) => b2`<i class="mark" style=${at(lineOf(step))}></i>`)}
                     ${steps.map((step) => b2`<span class="look-plate value" style=${at(lineOf(step))}>${number.format(step)}</span>`)}
-                    ${this.caption ? A : b2`<span class="look-plate look-legend" title=${this.heading}>${this.heading}</span>`}
+                    ${headed ? b2`<span class="look-plate look-legend" title=${this.heading}>${this.heading}</span>` : A}
+                    ${this.empty ? nothingToShow("mdi:chart-line", this.empty, { middle: true, beside: this.plotHeight < (this.caption ? MESSAGE_PX : MESSAGE_HEADED_PX) }) : A}
                 </div>
                 ${active === void 0 ? A : b2`<div class="tips">
                               <div class="look-tip" style="left: ${x2}%; transform: translateX(-${x2}%)">${label}</div>
@@ -909,7 +1117,7 @@ var CompactUvIndexChart = class extends i4 {
   /** The item under the pointer: the bar in its slot, or the latest reading at that moment of the line. */
   point(event) {
     const box = this.renderRoot.querySelector(".area")?.getBoundingClientRect();
-    if (!box || box.width <= 0 || this.items.length === 0) {
+    if (!box || box.width <= 0 || this.items.length === 0 || this.empty) {
       return;
     }
     const share = Math.min(Math.max((event.clientX - box.left) / box.width, 0), 0.9999);
@@ -918,7 +1126,7 @@ var CompactUvIndexChart = class extends i4 {
   /** The arrow keys move from item to item, starting from the latest. */
   step(event) {
     const by = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
-    if (by === 0 || this.items.length === 0) {
+    if (by === 0 || this.items.length === 0 || this.empty) {
       return;
     }
     event.preventDefault();
@@ -927,6 +1135,7 @@ var CompactUvIndexChart = class extends i4 {
   }
   static get styles() {
     return [
+      lookMessage,
       lookPlot,
       lookTip,
       i`
@@ -1056,6 +1265,9 @@ __decorateClass([
 ], CompactUvIndexChart.prototype, "caption", 2);
 __decorateClass([
   n4()
+], CompactUvIndexChart.prototype, "empty", 2);
+__decorateClass([
+  n4()
 ], CompactUvIndexChart.prototype, "language", 2);
 __decorateClass([
   r5()
@@ -1108,10 +1320,10 @@ function indexAt(kind, items, share, start, end) {
 var CARD_VERSION = "2.0.0";
 
 // src/editor-parts.ts
-function helperOf(text, name) {
+function helperOf(text, name, title = "") {
   const key = `editor.${name}_helper`;
   const helper = text(key);
-  return helper === key ? void 0 : helper;
+  return helper === key ? void 0 : helper.replace("{title}", () => title);
 }
 function dropdown(name, values, text) {
   return {
@@ -1245,15 +1457,16 @@ async function fetchPoints(hass, id, hours, now) {
 var en_default = {
   common: {
     name: "Compact UV index",
-    description: "A UV index gauge with its level, the peaks of recent days and history charts.",
+    description: "A UV index gauge with its level, the peaks of recent days and history charts",
     invalid_configuration: "Choose a UV index sensor for the card",
     invalid_hourly_chart_hours: "Hours in the index chart must be a number",
     invalid_daily_chart_days: "Days in the peak chart must be a number",
     invalid_layout: "The layout must be normal, compact or upright",
     invalid_chart_rows: "A chart's rows must be 0.5, 1, 2 or 3",
     invalid_chart_height: "A chart's height must be a number above zero",
-    no_entity: "Sensor not found:",
-    no_sensor: "No UV index sensor is set. Choose one in the card's settings.",
+    missing: "Sensor not found",
+    choose_sensor: "Select a sensor in the card's settings",
+    no_data: "No data",
     index: "UV index",
     index_unit: "UVI",
     peak: "Today's peak",
@@ -1283,7 +1496,7 @@ var en_default = {
   },
   editor: {
     entity: "UV index sensor",
-    entity_helper: "The UV index now.",
+    entity_helper: "The UV index now",
     layout: "Layout",
     layout_helper: "Each layout sets its own least and greatest width. The card's height follows from what it is set to show.",
     layout_normal: "Normal",
@@ -1296,11 +1509,11 @@ var en_default = {
     double_tap_action: "Double tap",
     show_header: "Header",
     title: "Title",
-    title_helper: "Left empty, the title shown is UV index. If a space is set as its content, the title is hidden. With no title and no icon the whole header is hidden.",
+    title_helper: "Left empty, the title shown is {title}. If a space is set as its content, the title is hidden. With no title and no icon the whole header is hidden.",
     icon: "Icon",
     shown: "Details shown",
     animate_sun: "Animate the sun",
-    animate_sun_helper: "The sun's rays glow while the sun is up.",
+    animate_sun_helper: "The sun's rays glow while the sun is up",
     show_level: "UV level, as bars and as text",
     show_advice: "Protection advice",
     show_peaks: "Peaks of yesterday and the last 7 and 30 days",
@@ -1309,7 +1522,7 @@ var en_default = {
     daily_chart_rows: "Height of the peak chart",
     show_hourly_chart: "Index chart",
     hourly_chart_hours: "Hours shown in the index chart",
-    hourly_chart_hours_helper: "Up to 168 hours, a week.",
+    hourly_chart_hours_helper: "Up to 168 hours, a week",
     hourly_chart_rows: "Height of the index chart"
   }
 };
@@ -1318,15 +1531,16 @@ var en_default = {
 var fi_default = {
   common: {
     name: "Kompakti UV-indeksi",
-    description: "UV-indeksin tasoilmaisin, viime p\xE4ivien huiput sek\xE4 historiakuvaajat.",
+    description: "UV-indeksin tasoilmaisin, viime p\xE4ivien huiput sek\xE4 historiakuvaajat",
     invalid_configuration: "Valitse kortille UV-indeksin anturi",
     invalid_hourly_chart_hours: "Indeksikaavion tuntim\xE4\xE4r\xE4n on oltava luku",
     invalid_daily_chart_days: "Huippukaavion p\xE4ivien m\xE4\xE4r\xE4n on oltava luku",
     invalid_layout: "Asettelun on oltava normal, compact tai upright",
     invalid_chart_rows: "Kaavion rivien on oltava 0,5, 1, 2 tai 3",
     invalid_chart_height: "Kaavion korkeuden on oltava nollaa suurempi luku",
-    no_entity: "Anturia ei l\xF6ydy:",
-    no_sensor: "UV-indeksin anturia ei ole asetettu. Valitse anturi kortin asetuksista.",
+    missing: "Anturia ei l\xF6ydy",
+    choose_sensor: "Valitse anturi kortin asetuksista",
+    no_data: "Ei tietoja",
     index: "UV-indeksi",
     index_unit: "UVI",
     peak: "Huippu t\xE4n\xE4\xE4n",
@@ -1356,7 +1570,7 @@ var fi_default = {
   },
   editor: {
     entity: "UV-indeksin anturi",
-    entity_helper: "UV-indeksi juuri nyt.",
+    entity_helper: "UV-indeksi juuri nyt",
     layout: "Asettelu",
     layout_helper: "Jokainen asettelu m\xE4\xE4r\xE4\xE4 oman minimi- ja maksimileveytens\xE4. Kortin korkeus m\xE4\xE4r\xE4ytyy sille valitun sis\xE4ll\xF6n perusteella.",
     layout_normal: "Normaali",
@@ -1369,11 +1583,11 @@ var fi_default = {
     double_tap_action: "Kaksoisnapautus",
     show_header: "Otsikkorivi",
     title: "Otsikko",
-    title_helper: "Tyhj\xE4ksi j\xE4tettyn\xE4 otsikkona n\xE4ytet\xE4\xE4n UV-indeksi. Jos sis\xE4ll\xF6ksi asetetaan v\xE4lily\xF6nti, otsikko piilotetaan. Ilman otsikkoa ja kuvaketta koko otsikkorivi piilotetaan.",
+    title_helper: "Tyhj\xE4ksi j\xE4tettyn\xE4 otsikkona n\xE4ytet\xE4\xE4n {title}. Jos sis\xE4ll\xF6ksi asetetaan v\xE4lily\xF6nti, otsikko piilotetaan. Ilman otsikkoa ja kuvaketta koko otsikkorivi piilotetaan.",
     icon: "Kuvake",
     shown: "N\xE4ytett\xE4v\xE4t tiedot",
     animate_sun: "Animoi aurinko",
-    animate_sun_helper: "Auringon s\xE4teet hehkuvat, kun aurinko on ylh\xE4\xE4ll\xE4.",
+    animate_sun_helper: "Auringon s\xE4teet hehkuvat, kun aurinko on ylh\xE4\xE4ll\xE4",
     show_level: "UV-taso palkkeina ja tekstin\xE4",
     show_advice: "Suojautumisohje",
     show_peaks: "Eilisen sek\xE4 viimeisten 7 ja 30 p\xE4iv\xE4n huiput",
@@ -1382,7 +1596,7 @@ var fi_default = {
     daily_chart_rows: "Huippukaavion korkeus",
     show_hourly_chart: "Indeksikaavio",
     hourly_chart_hours: "N\xE4ytett\xE4v\xE4t tunnit indeksikaaviossa",
-    hourly_chart_hours_helper: "Enint\xE4\xE4n 168 tuntia, eli viikko.",
+    hourly_chart_hours_helper: "Enint\xE4\xE4n 168 tuntia, eli viikko",
     hourly_chart_rows: "Indeksikaavion korkeus"
   }
 };
@@ -1395,7 +1609,6 @@ var fr_default = {
     invalid_configuration: "Choisissez un capteur d'indice UV pour la carte",
     invalid_hourly_chart_hours: "Le nombre d'heures du graphique doit \xEAtre un nombre",
     invalid_daily_chart_days: "Le nombre de jours des barres doit \xEAtre un nombre",
-    no_entity: "Capteur introuvable :",
     index: "Indice UV",
     peak: "Pic du jour",
     peak_short: "Pic",
@@ -1636,7 +1849,7 @@ var CompactUvIndexCardEditor = class extends i4 {
                 .data=${data}
                 .schema=${schema(language, data, text)}
                 .computeLabel=${(entry) => text(`editor.${entry.name}`)}
-                .computeHelper=${(entry) => helperOf(text, entry.name)}
+                .computeHelper=${(entry) => helperOf(text, entry.name, text("common.index"))}
                 @value-changed=${this.valueChanged}
             ></ha-form>
         `;
@@ -2007,8 +2220,7 @@ var CompactUvIndexCard = class extends i4 {
     const config = this.config;
     const entity = config.entity ? this.hass.states[config.entity] : void 0;
     if (!entity) {
-      const problem = config.entity ? `${this.text("common.no_entity")} ${config.entity}` : this.text("common.no_sensor");
-      return b2`<ha-card style="height: ${heightOf2(this.rows())}px"><div class="missing">${problem}</div></ha-card>`;
+      return this.withoutSensor(config.entity);
     }
     const language = this.language();
     const precision = precisionOf(this.hass, config.entity);
@@ -2061,6 +2273,17 @@ var CompactUvIndexCard = class extends i4 {
                 </div>
             </ha-card>
         `;
+  }
+  /** The card without its sensor, as high as it would be with one: the header, and what is wrong under it. */
+  withoutSensor(id) {
+    const { layout, header } = this.parts();
+    const beside = this.rows() - (header ? 1 : 0) === 1;
+    return b2`<ha-card style="height: ${heightOf2(this.rows())}px">
+            <div class="content ${layout}">
+                ${header ? b2`${this.header()}<i class="gap"></i>` : A}
+                ${id ? problem("missing", this.text("common.missing"), { ids: [id], beside }) : problem("setup", this.text("common.choose_sensor"), { beside })}
+            </div>
+        </ha-card>`;
   }
   /**
    * A part of the card that opens the sensor, with the card's actions. One with no name has nothing to say, as the
@@ -2171,6 +2394,7 @@ var CompactUvIndexCard = class extends i4 {
             .language=${language}
             .heading=${this.text(layout === "normal" ? "common.daily_chart" : "common.daily_chart_short", { days: String(count) })}
             .caption=${layout === "upright"}
+            .empty=${days && items.every((item) => item.value === null) ? this.text("common.no_data") : ""}
         ></compact-uv-index-chart>`;
   }
   hourlyChart(entity, language, precision) {
@@ -2211,6 +2435,7 @@ var CompactUvIndexCard = class extends i4 {
             .language=${language}
             .heading=${this.text(layout === "normal" ? "common.hourly_chart" : "common.hourly_chart_short", { hours: String(hours) })}
             .caption=${layout === "upright"}
+            .empty=${this.points && !items.length ? this.text("common.no_data") : ""}
         ></compact-uv-index-chart>`;
   }
   /** The outline's colour given in the configuration; without it the card follows the theme. */
@@ -2256,6 +2481,7 @@ var CompactUvIndexCard = class extends i4 {
   static get styles() {
     return [
       lookHeader,
+      lookMessage,
       i`
                 :host {
                     display: block;
@@ -2667,19 +2893,6 @@ var CompactUvIndexCard = class extends i4 {
                     .peaks.opens:hover {
                         background: color-mix(in srgb, var(--tint) 12%, transparent);
                     }
-                }
-
-                .missing {
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    height: 100%;
-                    box-sizing: border-box;
-                    padding: 0 16px;
-                    font-size: 13px;
-                    line-height: 18px;
-                    text-align: center;
-                    color: var(--secondary-text-color);
                 }
 
                 @media (prefers-reduced-motion: reduce) {

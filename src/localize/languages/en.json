@@ -1,15 +1,16 @@
 {
     "common": {
         "name": "Compact UV index",
-        "description": "A UV index gauge with its level, the peaks of recent days and history charts.",
+        "description": "A UV index gauge with its level, the peaks of recent days and history charts",
         "invalid_configuration": "Choose a UV index sensor for the card",
         "invalid_hourly_chart_hours": "Hours in the index chart must be a number",
         "invalid_daily_chart_days": "Days in the peak chart must be a number",
         "invalid_layout": "The layout must be normal, compact or upright",
         "invalid_chart_rows": "A chart's rows must be 0.5, 1, 2 or 3",
         "invalid_chart_height": "A chart's height must be a number above zero",
-        "no_entity": "Sensor not found:",
-        "no_sensor": "No UV index sensor is set. Choose one in the card's settings.",
+        "missing": "Sensor not found",
+        "choose_sensor": "Select a sensor in the card's settings",
+        "no_data": "No data",
         "index": "UV index",
         "index_unit": "UVI",
         "peak": "Today's peak",
@@ -39,7 +40,7 @@
     },
     "editor": {
         "entity": "UV index sensor",
-        "entity_helper": "The UV index now.",
+        "entity_helper": "The UV index now",
         "layout": "Layout",
         "layout_helper": "Each layout sets its own least and greatest width. The card's height follows from what it is set to show.",
         "layout_normal": "Normal",
@@ -52,11 +53,11 @@
         "double_tap_action": "Double tap",
         "show_header": "Header",
         "title": "Title",
-        "title_helper": "Left empty, the title shown is UV index. If a space is set as its content, the title is hidden. With no title and no icon the whole header is hidden.",
+        "title_helper": "Left empty, the title shown is {title}. If a space is set as its content, the title is hidden. With no title and no icon the whole header is hidden.",
         "icon": "Icon",
         "shown": "Details shown",
         "animate_sun": "Animate the sun",
-        "animate_sun_helper": "The sun's rays glow while the sun is up.",
+        "animate_sun_helper": "The sun's rays glow while the sun is up",
         "show_level": "UV level, as bars and as text",
         "show_advice": "Protection advice",
         "show_peaks": "Peaks of yesterday and the last 7 and 30 days",
@@ -65,7 +66,7 @@
         "daily_chart_rows": "Height of the peak chart",
         "show_hourly_chart": "Index chart",
         "hourly_chart_hours": "Hours shown in the index chart",
-        "hourly_chart_hours_helper": "Up to 168 hours, a week.",
+        "hourly_chart_hours_helper": "Up to 168 hours, a week",
         "hourly_chart_rows": "Height of the index chart"
     }
 }
