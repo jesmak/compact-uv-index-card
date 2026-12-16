@@ -5,7 +5,6 @@
         "invalid_configuration": "Choisissez un capteur d'indice UV pour la carte",
         "invalid_hourly_chart_hours": "Le nombre d'heures du graphique doit être un nombre",
         "invalid_daily_chart_days": "Le nombre de jours des barres doit être un nombre",
-        "no_entity": "Capteur introuvable :",
         "index": "Indice UV",
         "peak": "Pic du jour",
         "peak_short": "Pic",

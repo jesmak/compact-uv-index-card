@@ -55,7 +55,8 @@ describe("the editor", () => {
             "double_tap_action",
         ]);
         expect(found.computeLabel({ name: "entity" })).toBe("UV-indeksin anturi");
-        expect(found.computeHelper({ name: "animate_sun" })).toBe("Auringon säteet hehkuvat, kun aurinko on ylhäällä.");
+        expect(found.computeHelper({ name: "animate_sun" })).toBe("Auringon säteet hehkuvat, kun aurinko on ylhäällä");
+        expect(found.computeHelper({ name: "title" })).toContain("näytetään UV-indeksi.");
         expect(found.computeHelper({ name: "border_colour" })).toBeUndefined();
     });
 

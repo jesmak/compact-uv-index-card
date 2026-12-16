@@ -94,7 +94,8 @@ nothing.
 
 The index is written in your locale, in the sensor's own display precision when it has one in Home Assistant, and
 otherwise to one decimal at most. While the sensor is unavailable its figure is a dash, no ray is lit and the disc is
-empty. The disc is empty at night too, when the index is 0.
+empty. The disc is empty at night too, when the index is 0. For a sensor Home Assistant doesn't have, the card says so,
+with its entity ID behind an info button. A chart the recorder has nothing for says that too.
 
 The levels and their colours are the WHO's, read on the index as the card shows it, rounded to a whole number. 2.6 is
 a 3, which is moderate, and so is 2.46, which shows as 2.5.

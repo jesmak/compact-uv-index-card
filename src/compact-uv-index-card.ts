@@ -24,7 +24,7 @@ import type { DayPeak, Point } from "./history";
 import { ADVICE, LEVELS, adviceOf, colourOf, levelOf } from "./levels";
 import type { Advice, Level } from "./levels";
 import { browserLanguage, translate } from "./localize/localize";
-import { lookHeader } from "./look";
+import { lookHeader, lookMessage, problem } from "./look";
 import { heightOf, rowsOf } from "./size";
 import type { ChartSize, Layout, Parts } from "./size";
 import { SUN_SIZE, sun } from "./sun";
@@ -341,8 +341,7 @@ export class CompactUvIndexCard extends LitElement {
         const config = this.config;
         const entity = config.entity ? this.hass.states[config.entity] : undefined;
         if (!entity) {
-            const problem = config.entity ? `${this.text("common.no_entity")} ${config.entity}` : this.text("common.no_sensor");
-            return html`<ha-card style="height: ${heightOf(this.rows())}px"><div class="missing">${problem}</div></ha-card>`;
+            return this.withoutSensor(config.entity);
         }
 
         const language = this.language();
@@ -402,6 +401,23 @@ export class CompactUvIndexCard extends LitElement {
                 </div>
             </ha-card>
         `;
+    }
+
+    /** The card without its sensor, as high as it would be with one: the header, and what is wrong under it. */
+    private withoutSensor(id: string): TemplateResult {
+        const { layout, header } = this.parts();
+        // In the one row that the compact layout's sun takes, the icon doesn't fit above the text.
+        const beside = this.rows() - (header ? 1 : 0) === 1;
+        return html`<ha-card style="height: ${heightOf(this.rows())}px">
+            <div class="content ${layout}">
+                ${header ? html`${this.header()}<i class="gap"></i>` : nothing}
+                ${
+                    id
+                        ? problem("missing", this.text("common.missing"), { ids: [id], beside })
+                        : problem("setup", this.text("common.choose_sensor"), { beside })
+                }
+            </div>
+        </ha-card>`;
     }
 
     /**
@@ -521,6 +537,7 @@ export class CompactUvIndexCard extends LitElement {
             .language=${language}
             .heading=${this.text(layout === "normal" ? "common.daily_chart" : "common.daily_chart_short", { days: String(count) })}
             .caption=${layout === "upright"}
+            .empty=${days && items.every((item) => item.value === null) ? this.text("common.no_data") : ""}
         ></compact-uv-index-chart>`;
     }
 
@@ -565,6 +582,7 @@ export class CompactUvIndexCard extends LitElement {
             .language=${language}
             .heading=${this.text(layout === "normal" ? "common.hourly_chart" : "common.hourly_chart_short", { hours: String(hours) })}
             .caption=${layout === "upright"}
+            .empty=${this.points && !items.length ? this.text("common.no_data") : ""}
         ></compact-uv-index-chart>`;
     }
 
@@ -618,6 +636,7 @@ export class CompactUvIndexCard extends LitElement {
     static get styles(): CSSResultGroup {
         return [
             lookHeader,
+            lookMessage,
             css`
                 :host {
                     display: block;
@@ -1029,19 +1048,6 @@ export class CompactUvIndexCard extends LitElement {
                     .peaks.opens:hover {
                         background: color-mix(in srgb, var(--tint) 12%, transparent);
                     }
-                }
-
-                .missing {
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    height: 100%;
-                    box-sizing: border-box;
-                    padding: 0 16px;
-                    font-size: 13px;
-                    line-height: 18px;
-                    text-align: center;
-                    color: var(--secondary-text-color);
                 }
 
                 @media (prefers-reduced-motion: reduce) {

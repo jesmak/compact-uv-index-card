@@ -1,15 +1,16 @@
 {
     "common": {
         "name": "Kompakti UV-indeksi",
-        "description": "UV-indeksin tasoilmaisin, viime päivien huiput sekä historiakuvaajat.",
+        "description": "UV-indeksin tasoilmaisin, viime päivien huiput sekä historiakuvaajat",
         "invalid_configuration": "Valitse kortille UV-indeksin anturi",
         "invalid_hourly_chart_hours": "Indeksikaavion tuntimäärän on oltava luku",
         "invalid_daily_chart_days": "Huippukaavion päivien määrän on oltava luku",
         "invalid_layout": "Asettelun on oltava normal, compact tai upright",
         "invalid_chart_rows": "Kaavion rivien on oltava 0,5, 1, 2 tai 3",
         "invalid_chart_height": "Kaavion korkeuden on oltava nollaa suurempi luku",
-        "no_entity": "Anturia ei löydy:",
-        "no_sensor": "UV-indeksin anturia ei ole asetettu. Valitse anturi kortin asetuksista.",
+        "missing": "Anturia ei löydy",
+        "choose_sensor": "Valitse anturi kortin asetuksista",
+        "no_data": "Ei tietoja",
         "index": "UV-indeksi",
         "index_unit": "UVI",
         "peak": "Huippu tänään",
@@ -39,7 +40,7 @@
     },
     "editor": {
         "entity": "UV-indeksin anturi",
-        "entity_helper": "UV-indeksi juuri nyt.",
+        "entity_helper": "UV-indeksi juuri nyt",
         "layout": "Asettelu",
         "layout_helper": "Jokainen asettelu määrää oman minimi- ja maksimileveytensä. Kortin korkeus määräytyy sille valitun sisällön perusteella.",
         "layout_normal": "Normaali",
@@ -52,11 +53,11 @@
         "double_tap_action": "Kaksoisnapautus",
         "show_header": "Otsikkorivi",
         "title": "Otsikko",
-        "title_helper": "Tyhjäksi jätettynä otsikkona näytetään UV-indeksi. Jos sisällöksi asetetaan välilyönti, otsikko piilotetaan. Ilman otsikkoa ja kuvaketta koko otsikkorivi piilotetaan.",
+        "title_helper": "Tyhjäksi jätettynä otsikkona näytetään {title}. Jos sisällöksi asetetaan välilyönti, otsikko piilotetaan. Ilman otsikkoa ja kuvaketta koko otsikkorivi piilotetaan.",
         "icon": "Kuvake",
         "shown": "Näytettävät tiedot",
         "animate_sun": "Animoi aurinko",
-        "animate_sun_helper": "Auringon säteet hehkuvat, kun aurinko on ylhäällä.",
+        "animate_sun_helper": "Auringon säteet hehkuvat, kun aurinko on ylhäällä",
         "show_level": "UV-taso palkkeina ja tekstinä",
         "show_advice": "Suojautumisohje",
         "show_peaks": "Eilisen sekä viimeisten 7 ja 30 päivän huiput",
@@ -65,7 +66,7 @@
         "daily_chart_rows": "Huippukaavion korkeus",
         "show_hourly_chart": "Indeksikaavio",
         "hourly_chart_hours": "Näytettävät tunnit indeksikaaviossa",
-        "hourly_chart_hours_helper": "Enintään 168 tuntia, eli viikko.",
+        "hourly_chart_hours_helper": "Enintään 168 tuntia, eli viikko",
         "hourly_chart_rows": "Indeksikaavion korkeus"
     }
 }

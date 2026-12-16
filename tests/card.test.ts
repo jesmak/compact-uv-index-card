@@ -75,6 +75,11 @@ function texts(element: CompactUvIndexCard): string[] {
     return [index, root(element).querySelector(".peak b")?.textContent?.trim() ?? ""];
 }
 
+/** What the card says in place of the gauge. */
+function words(element: CompactUvIndexCard): string | undefined {
+    return root(element).querySelector(".look-message-words")?.textContent?.trim();
+}
+
 beforeEach(() => {
     document.body.innerHTML = "";
     // Midsummer noon, so that the readings of the last hours are today's whenever the tests run.
@@ -134,9 +139,31 @@ describe("the gauge", () => {
 
     it("says so when the sensor isn't there", async () => {
         const element = await card(hass(), { entity: "sensor.gone" });
-        expect(root(element).querySelector(".missing")?.textContent).toContain("sensor.gone");
+        expect(words(element)).toBe("Sensor not found");
+        expect(root(element).querySelector(".look-ids")?.textContent?.trim()).toBe("sensor.gone");
+        expect(root(element).querySelector(".look-beside, .look-header")).toBeNull();
         // As high as the card is with its sensor, so nothing around it moves.
         expect(root(element).querySelector("ha-card")?.getAttribute("style")).toBe("height: 184px");
+    });
+
+    it("keeps its header without its sensor, and has the icon beside the text in one row", async () => {
+        const element = await card(hass(), { entity: "sensor.gone", layout: "compact", show_header: true, show_advice: false });
+        expect(root(element).querySelector(".look-title")?.textContent).toBe("UV index");
+        expect(root(element).querySelector(".look-beside")).not.toBeNull();
+        expect(root(element).querySelector("ha-card")?.getAttribute("style")).toBe("height: 120px");
+    });
+
+    it("says so in a chart the recorder has nothing for, and not before it has answered", async () => {
+        const charts = { show_daily_chart: true, show_hourly_chart: true };
+        const said = (element: CompactUvIndexCard) =>
+            [...root(element).querySelectorAll("compact-uv-index-chart")].map((chart) => chart.empty);
+        const element = await card(hass("unavailable"), charts);
+        expect(said(element)).toEqual(["", ""]);
+        await settled(element);
+        expect(said(element)).toEqual(["No data", "No data"]);
+        const dark = await card(hass("0", "en", { days: [0, 0], points: [[1, 0]] }), charts);
+        await settled(dark);
+        expect(said(dark)).toEqual(["", ""]);
     });
 
     it("shows its picker stub with no UV index sensor as a hint, and asks for no history", async () => {
@@ -150,9 +177,7 @@ describe("the gauge", () => {
         element.hass = state;
         document.body.append(element);
         await settled(element);
-        expect(root(element).querySelector(".missing")?.textContent?.trim()).toBe(
-            "No UV index sensor is set. Choose one in the card's settings.",
-        );
+        expect(words(element)).toBe("Select a sensor in the card's settings");
         expect(calls).not.toHaveBeenCalled();
     });
 
