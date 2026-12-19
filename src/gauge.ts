@@ -1,4 +1,5 @@
 /** Reading the UV sensor: its value, and how an index is written. */
+import { numberFormat } from "./format";
 import type { HassEntity, HomeAssistant } from "./hass";
 
 /** Shown in place of a figure the sensor can't give. */
@@ -41,7 +42,7 @@ export function indexText(value: number | null, language: string, precision?: nu
     }
     const digits =
         precision === undefined ? { maximumFractionDigits: 1 } : { minimumFractionDigits: precision, maximumFractionDigits: precision };
-    return new Intl.NumberFormat(language, digits).format(value);
+    return numberFormat(language, digits).format(value);
 }
 
 /**

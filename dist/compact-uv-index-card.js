@@ -658,6 +658,28 @@ var GestureDetector = class {
   }
 };
 
+// src/format.ts
+var numbers = /* @__PURE__ */ new Map();
+var dates = /* @__PURE__ */ new Map();
+function numberFormat(language, options = {}) {
+  const key = `${language} ${JSON.stringify(options)}`;
+  let format = numbers.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(language, options);
+    numbers.set(key, format);
+  }
+  return format;
+}
+function dateFormat(language, options) {
+  const key = `${language} ${JSON.stringify(options)}`;
+  let format = dates.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, options);
+    dates.set(key, format);
+  }
+  return format;
+}
+
 // src/look.ts
 var lookHeader = /* @__PURE__ */ (() => i`
     .look-header {
@@ -1045,7 +1067,7 @@ var CompactUvIndexChart = class extends i4 {
     const x2 = active === void 0 ? 0 : this.xOf(this.active ?? 0);
     const steps = this.empty ? [] : stepsShown(top, this.plotHeight);
     const headed = !this.caption && !(this.empty && this.plotHeight < HEADING_PX);
-    const number = new Intl.NumberFormat(this.language);
+    const number = numberFormat(this.language);
     const at = (value) => `--at: ${100 - heightOf(value, top) / HEIGHT * 100}%`;
     return b2`
             <div
@@ -1361,12 +1383,7 @@ var WEEK_DAYS = 7;
 var LOOKBACK_DAYS = 30;
 var MAX_HOURLY_CHART_HOURS = 168;
 function dayFormatter(timeZone) {
-  const format = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  });
+  const format = dateFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
   return (time) => {
     const parts = format.formatToParts(new Date(time));
     const part = (type) => parts.find((entry) => entry.type === type)?.value ?? "";
@@ -1405,9 +1422,19 @@ function peakOf(days, count) {
 function todayPeak(points, live, now, timeZone) {
   const dayOf = dayFormatter(timeZone);
   const today = dayOf(now);
+  let low = 0;
+  let high = points.length;
+  while (low < high) {
+    const middle = low + high >> 1;
+    if (dayOf(points[middle].time) < today) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
   let peak = live;
-  for (let index = points.length - 1; index >= 0 && dayOf(points[index].time) === today; index--) {
-    peak = Math.max(peak ?? points[index].value, points[index].value);
+  for (const point of points.slice(low)) {
+    peak = Math.max(peak ?? point.value, point.value);
   }
   return peak;
 }
@@ -1762,7 +1789,7 @@ var PARTS = ["show_level", "show_advice", "show_peaks", "show_daily_chart", "sho
 function schema(viewer, data, text) {
   const toggle = (name) => ({ name, selector: { boolean: {} } });
   const count = (name, min, max) => ({ name, selector: { number: { min, max, step: 1, mode: "box" } } });
-  const number = new Intl.NumberFormat(viewer);
+  const number = numberFormat(viewer);
   const rows = (name) => ({
     name,
     required: true,
@@ -1840,14 +1867,19 @@ var CompactUvIndexCardEditor = class extends i4 {
     if (!this.hass) {
       return A;
     }
-    const data = formData(this.config);
     const language = this.hass.locale?.language ?? this.hass.language ?? browserLanguage();
     const text = (key) => translate(language, key);
+    let form = this.form;
+    if (!form || form.config !== this.config || form.language !== language) {
+      const data = formData(this.config);
+      form = { config: this.config, language, data, schema: schema(language, data, text) };
+      this.form = form;
+    }
     return b2`
             <ha-form
                 .hass=${this.hass}
-                .data=${data}
-                .schema=${schema(language, data, text)}
+                .data=${form.data}
+                .schema=${form.schema}
                 .computeLabel=${(entry) => text(`editor.${entry.name}`)}
                 .computeHelper=${(entry) => helperOf(text, entry.name, text("common.index"))}
                 @value-changed=${this.valueChanged}
@@ -1894,7 +1926,7 @@ function indexText(value, language, precision) {
     return NO_VALUE;
   }
   const digits = precision === void 0 ? { maximumFractionDigits: 1 } : { minimumFractionDigits: precision, maximumFractionDigits: precision };
-  return new Intl.NumberFormat(language, digits).format(value);
+  return numberFormat(language, digits).format(value);
 }
 function findUvSensor(hass) {
   return Object.values(hass?.states ?? {}).find((entity) => {
@@ -2063,7 +2095,11 @@ var CompactUvIndexCard = class extends i4 {
    */
   connectedCallback() {
     super.connectedCallback();
-    this.timer = setInterval(() => void this.refresh(), REFRESH_INTERVAL);
+    this.timer = setInterval(() => {
+      if (this.isStale()) {
+        void this.refresh();
+      }
+    }, DAY_RECHECK);
     this.requestUpdate();
   }
   disconnectedCallback() {
@@ -2107,8 +2143,8 @@ var CompactUvIndexCard = class extends i4 {
     if (this.fetchedAt === 0 || since >= REFRESH_INTERVAL) {
       return true;
     }
-    const last = this.days?.[this.days.length - 1];
-    return since >= DAY_RECHECK && last !== void 0 && last.day !== this.today();
+    const shown = this.days?.[this.days.length - 1]?.day ?? dayFormatter(this.hass?.config?.time_zone)(this.fetchedAt);
+    return since >= DAY_RECHECK && shown !== this.today();
   }
   today() {
     return dayFormatter(this.hass?.config?.time_zone)(Date.now());
@@ -2373,7 +2409,7 @@ var CompactUvIndexCard = class extends i4 {
     }
     const layout = layoutOf(config);
     const count = this.chartDays();
-    const date = new Intl.DateTimeFormat(language, {
+    const date = dateFormat(language, {
       weekday: "short",
       day: "numeric",
       month: "numeric",
@@ -2412,7 +2448,7 @@ var CompactUvIndexCard = class extends i4 {
     if (live !== null && this.points) {
       points.push({ time: end, value: live });
     }
-    const time = new Intl.DateTimeFormat(language, {
+    const time = dateFormat(language, {
       hour: "numeric",
       minute: "2-digit",
       ...hours > 24 ? { weekday: "short" } : {},

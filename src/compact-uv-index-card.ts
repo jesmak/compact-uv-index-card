@@ -17,6 +17,7 @@ import "./chart";
 import type { ChartItem } from "./chart";
 import { CARD_VERSION } from "./const";
 import "./editor";
+import { dateFormat } from "./format";
 import { NO_VALUE, findUvSensor, indexText, precisionOf, shownValue, valueOf } from "./gauge";
 import type { HassEntity, HomeAssistant } from "./hass";
 import { HOUR, LOOKBACK_DAYS, MAX_HOURLY_CHART_HOURS, WEEK_DAYS, dayFormatter, fetchDays, fetchPoints, peakOf, todayPeak } from "./history";
@@ -161,7 +162,12 @@ export class CompactUvIndexCard extends LitElement {
      */
     public connectedCallback(): void {
         super.connectedCallback();
-        this.timer = setInterval(() => void this.refresh(), REFRESH_INTERVAL);
+        // Asked once a minute, so a new day is read when it starts, also when the sensor stays the same.
+        this.timer = setInterval(() => {
+            if (this.isStale()) {
+                void this.refresh();
+            }
+        }, DAY_RECHECK);
         this.requestUpdate();
     }
 
@@ -210,8 +216,9 @@ export class CompactUvIndexCard extends LitElement {
         if (this.fetchedAt === 0 || since >= REFRESH_INTERVAL) {
             return true;
         }
-        const last = this.days?.[this.days.length - 1];
-        return since >= DAY_RECHECK && last !== undefined && last.day !== this.today();
+        // Without days, the day shown is that of today's readings, which are asked for whatever the options.
+        const shown = this.days?.[this.days.length - 1]?.day ?? dayFormatter(this.hass?.config?.time_zone)(this.fetchedAt);
+        return since >= DAY_RECHECK && shown !== this.today();
     }
 
     private today(): string {
@@ -516,7 +523,7 @@ export class CompactUvIndexCard extends LitElement {
         }
         const layout = layoutOf(config);
         const count = this.chartDays();
-        const date = new Intl.DateTimeFormat(language, {
+        const date = dateFormat(language, {
             weekday: "short",
             day: "numeric",
             month: "numeric",
@@ -559,7 +566,7 @@ export class CompactUvIndexCard extends LitElement {
         if (live !== null && this.points) {
             points.push({ time: end, value: live });
         }
-        const time = new Intl.DateTimeFormat(language, {
+        const time = dateFormat(language, {
             hour: "numeric",
             minute: "2-digit",
             ...(hours > 24 ? { weekday: "short" } : {}),

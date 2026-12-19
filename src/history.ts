@@ -5,6 +5,7 @@
  * history, which is kept for ten days by default: it is the highest of the day's hourly maximums. The statistics
  * reach only to the last full hour, so today's highest comes from the state history since midnight instead.
  */
+import { dateFormat } from "./format";
 import type { HomeAssistant } from "./hass";
 
 /** One row of `recorder/statistics_during_period`. Times are milliseconds. */
@@ -38,12 +39,7 @@ export const MAX_HOURLY_CHART_HOURS = 168;
 
 /** A function that gives the calendar day of a moment in Home Assistant's time zone, as `YYYY-MM-DD`. */
 export function dayFormatter(timeZone?: string): (time: number) => string {
-    const format = new Intl.DateTimeFormat("en-CA", {
-        timeZone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-    });
+    const format = dateFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
     return (time) => {
         const parts = format.formatToParts(new Date(time));
         const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? "";
@@ -93,10 +89,20 @@ export function peakOf(days: DayPeak[], count: number): number | null {
 export function todayPeak(points: Point[], live: number | null, now: number, timeZone?: string): number | null {
     const dayOf = dayFormatter(timeZone);
     const today = dayOf(now);
+    // The readings are in time order, so today's first is found by halving rather than by reading the day of each.
+    let low = 0;
+    let high = points.length;
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (dayOf(points[middle].time) < today) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
     let peak = live;
-    // From the latest back to midnight, as a week of readings has many days' worth to leave unread.
-    for (let index = points.length - 1; index >= 0 && dayOf(points[index].time) === today; index--) {
-        peak = Math.max(peak ?? points[index].value, points[index].value);
+    for (const point of points.slice(low)) {
+        peak = Math.max(peak ?? point.value, point.value);
     }
     return peak;
 }

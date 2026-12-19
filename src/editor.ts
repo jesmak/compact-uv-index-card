@@ -9,6 +9,7 @@ import { customElement, property, state } from "lit/decorators.js";
 
 import { helperOf, interactionsSection, layoutField, shownField } from "./editor-parts";
 import type { Text } from "./editor-parts";
+import { numberFormat } from "./format";
 import type { HomeAssistant } from "./hass";
 import { MAX_HOURLY_CHART_HOURS } from "./history";
 import { browserLanguage, translate } from "./localize/localize";
@@ -35,7 +36,7 @@ const PARTS = ["show_level", "show_advice", "show_peaks", "show_daily_chart", "s
 function schema(viewer: string, data: FormData, text: Text) {
     const toggle = (name: string) => ({ name, selector: { boolean: {} } });
     const count = (name: string, min: number, max: number) => ({ name, selector: { number: { min, max, step: 1, mode: "box" } } });
-    const number = new Intl.NumberFormat(viewer);
+    const number = numberFormat(viewer);
     const rows = (name: string) => ({
         name,
         required: true,
@@ -111,6 +112,7 @@ export class CompactUvIndexCardEditor extends LitElement {
         type: "custom:compact-uv-index-card",
         entity: "",
     };
+    private form?: { config: CompactUvIndexCardConfig; language: string; data: FormData; schema: ReturnType<typeof schema> };
 
     /** An option the form can't show sends Home Assistant to the YAML editor instead. */
     public setConfig(config: CompactUvIndexCardConfig): void {
@@ -122,14 +124,21 @@ export class CompactUvIndexCardEditor extends LitElement {
         if (!this.hass) {
             return nothing;
         }
-        const data = formData(this.config);
         const language = this.hass.locale?.language ?? this.hass.language ?? browserLanguage();
         const text: Text = (key) => translate(language, key);
+        // Home Assistant hands the editor every state change in the house, and the form changes only with the
+        // configuration or the language.
+        let form = this.form;
+        if (!form || form.config !== this.config || form.language !== language) {
+            const data = formData(this.config);
+            form = { config: this.config, language, data, schema: schema(language, data, text) };
+            this.form = form;
+        }
         return html`
             <ha-form
                 .hass=${this.hass}
-                .data=${data}
-                .schema=${schema(language, data, text)}
+                .data=${form.data}
+                .schema=${form.schema}
                 .computeLabel=${(entry: SchemaEntry) => text(`editor.${entry.name}`)}
                 .computeHelper=${(entry: SchemaEntry) => helperOf(text, entry.name, text("common.index"))}
                 @value-changed=${this.valueChanged}

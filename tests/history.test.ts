@@ -66,6 +66,18 @@ describe("today's peak", () => {
         expect(todayPeak(points, 6.2, NOW, ZONE)).toBe(6.2);
     });
 
+    it("counts only today's readings among several days of them, from midnight on", () => {
+        // Hourly for 60 hours, highest 39 hours ago. Midnight in Helsinki is 21:00 UTC, twelve hours before noon.
+        const hourly = Array.from({ length: 60 }, (_, index) => ({
+            time: NOW - (59 - index) * HOUR,
+            value: index === 20 ? 9 : index / 10,
+        }));
+        expect(todayPeak(hourly, null, NOW, ZONE)).toBe(5.9);
+        const midnight = hourly.slice(0, -13).concat({ time: NOW - 12 * HOUR, value: 7 }, hourly.slice(-12));
+        expect(todayPeak(midnight, null, NOW, ZONE)).toBe(7);
+        expect(todayPeak(hourly.slice(-3), null, NOW, ZONE)).toBe(5.9);
+    });
+
     it("is nothing with no readings today and the sensor unavailable", () => {
         expect(todayPeak([{ time: at("2026-06-21T18:00:00Z"), value: 3.9 }], null, NOW, ZONE)).toBeNull();
     });

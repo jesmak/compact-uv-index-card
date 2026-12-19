@@ -557,6 +557,23 @@ describe("what the recorder adds", () => {
         expect(calls).toHaveLength(4);
     });
 
+    it("asks again after midnight while the sensor stays the same, with the peaks and without", async () => {
+        vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+        vi.setSystemTime(new Date(2026, 5, 22, 23, 58));
+        const withPeaks = await card(hass("0", "en", { days: [6.2, 3], points: [[1, 6.2]] }), { show_peaks: true });
+        const alone = await card(hass("0", "en", { points: [[1, 6.2]] }));
+        await settled(withPeaks);
+        await settled(alone);
+        expect(root(withPeaks).querySelector(".past b")?.textContent).toBe("3");
+        expect(texts(alone)[1]).toBe("6.2");
+        withPeaks.hass = { ...withPeaks.hass, callWS: recorder({ days: [0, 6.2], points: [[1, 6.2]] }) } as HomeAssistant;
+        vi.advanceTimersByTime(3 * 60_000);
+        await settled(withPeaks);
+        await settled(alone);
+        expect(root(withPeaks).querySelector(".past b")?.textContent).toBe("6.2");
+        expect(texts(alone)[1]).toBe("0");
+    });
+
     it("asks again for a new day at most once a minute, even while the recorder keeps failing", async () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
         vi.setSystemTime(new Date(2026, 5, 22, 23, 59, 30));
