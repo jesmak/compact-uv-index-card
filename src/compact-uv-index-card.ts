@@ -20,7 +20,18 @@ import "./editor";
 import { dateFormat } from "./format";
 import { NO_VALUE, findUvSensor, indexText, precisionOf, shownValue, valueOf } from "./gauge";
 import type { HassEntity, HomeAssistant } from "./hass";
-import { HOUR, LOOKBACK_DAYS, MAX_HOURLY_CHART_HOURS, WEEK_DAYS, dayFormatter, fetchDays, fetchPoints, peakOf, todayPeak } from "./history";
+import {
+    HOUR,
+    LOOKBACK_DAYS,
+    MAX_HOURLY_CHART_HOURS,
+    WEEK_DAYS,
+    dayFormatter,
+    fetchDays,
+    fetchPoints,
+    peakOf,
+    todayPeak,
+    withNewer,
+} from "./history";
 import type { DayPeak, Point } from "./history";
 import { ADVICE, LEVELS, adviceOf, colourOf, levelOf } from "./levels";
 import type { Advice, Level } from "./levels";
@@ -190,6 +201,15 @@ export class CompactUvIndexCard extends LitElement {
         return previous.states[this.config.entity] !== this.hass?.states[this.config.entity];
     }
 
+    /** Adds the sensor's new readings as they come, so a peak between two reads of the history isn't forgotten. */
+    protected willUpdate(): void {
+        const entity = this.config && this.hass?.states[this.config.entity];
+        const value = valueOf(entity);
+        if (this.points && entity && value !== null) {
+            this.points = withNewer(this.points, [{ time: Date.parse(entity.last_changed), value }]);
+        }
+    }
+
     protected updated(): void {
         const watched = [this.renderRoot.querySelector(".content")].filter((element): element is Element => element !== null);
         if (watched.length !== this.observed.length || watched.some((element, index) => element !== this.observed[index])) {
@@ -251,7 +271,7 @@ export class CompactUvIndexCard extends LitElement {
             ]);
             if (config === this.config) {
                 this.days = days;
-                this.points = points;
+                this.points = withNewer(points, this.points ?? []);
             }
         } finally {
             this.fetching = false;

@@ -120,6 +120,12 @@ export function pointsOf(answer: Record<string, Array<Record<string, unknown>>> 
     return points.sort((one, other) => one.time - other.time);
 }
 
+/** The readings the recorder answered with, and after them the newer ones the card was handed, which it hadn't written yet. */
+export function withNewer(read: Point[], handed: Point[]): Point[] {
+    const last = read[read.length - 1]?.time ?? -Infinity;
+    return [...read, ...handed.filter(({ time }) => time > last)];
+}
+
 /** The highest index of the last `count` days, ending today, from the hourly statistics. */
 export async function fetchDays(hass: HomeAssistant, id: string, count: number, now: number): Promise<DayPeak[]> {
     const days = lastDays(count, now, hass.config?.time_zone);

@@ -1,4 +1,4 @@
-/*! compact-uv-index-card 2.0.0 | MIT License */
+/*! compact-uv-index-card 2.0.1 | MIT License */
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __decorateClass = (decorators, target, key, kind) => {
@@ -1339,7 +1339,7 @@ function indexAt(kind, items, share, start, end) {
 }
 
 // src/const.ts
-var CARD_VERSION = "2.0.0";
+var CARD_VERSION = "2.0.1";
 
 // src/editor-parts.ts
 function helperOf(text, name, title = "") {
@@ -1448,6 +1448,10 @@ function pointsOf(answer, id) {
     }
   }
   return points.sort((one, other) => one.time - other.time);
+}
+function withNewer(read2, handed) {
+  const last = read2[read2.length - 1]?.time ?? -Infinity;
+  return [...read2, ...handed.filter(({ time }) => time > last)];
 }
 async function fetchDays(hass, id, count, now) {
   const days = lastDays(count, now, hass.config?.time_zone);
@@ -2119,6 +2123,14 @@ var CompactUvIndexCard = class extends i4 {
     }
     return previous.states[this.config.entity] !== this.hass?.states[this.config.entity];
   }
+  /** Adds the sensor's new readings as they come, so a peak between two reads of the history isn't forgotten. */
+  willUpdate() {
+    const entity = this.config && this.hass?.states[this.config.entity];
+    const value = valueOf(entity);
+    if (this.points && entity && value !== null) {
+      this.points = withNewer(this.points, [{ time: Date.parse(entity.last_changed), value }]);
+    }
+  }
   updated() {
     const watched = [this.renderRoot.querySelector(".content")].filter((element) => element !== null);
     if (watched.length !== this.observed.length || watched.some((element, index) => element !== this.observed[index])) {
@@ -2173,7 +2185,7 @@ var CompactUvIndexCard = class extends i4 {
       ]);
       if (config === this.config) {
         this.days = days;
-        this.points = points;
+        this.points = withNewer(points, this.points ?? []);
       }
     } finally {
       this.fetching = false;

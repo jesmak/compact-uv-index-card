@@ -1,6 +1,6 @@
 {
     "name": "compact-uv-index-card",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "description": "Home Assistant dashboard card that shows the UV index as a sun with a ray for each step, sized to the space it gets",
     "keywords": [
         "home-assistant",

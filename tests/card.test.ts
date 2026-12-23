@@ -128,6 +128,26 @@ describe("the gauge", () => {
         expect(root(element).querySelector(".disc")?.getAttribute("style")).toBe("");
     });
 
+    it("keeps a peak that came between two reads of the history, also when the recorder hasn't written it by the next one", async () => {
+        const calls: Array<Record<string, unknown>> = [];
+        const element = await card(hass("4", "en", { points: [[1, 4]], calls }));
+        await settled(element);
+        const start = Date.now();
+        const change = async (minutes: number, uv: string) => {
+            vi.setSystemTime(start + minutes * 60_000);
+            const entity = { ...element.hass!.states[UV]!, state: uv, last_changed: new Date().toISOString() };
+            element.hass = { ...element.hass!, states: { ...element.hass!.states, [UV]: entity } };
+            await settled(element);
+            return texts(element);
+        };
+        expect(await change(5, "5.2")).toEqual(["5.2", "5.2"]);
+        expect(await change(10, "4.6")).toEqual(["4.6", "5.2"]);
+        expect(await change(14.95, "6.1")).toEqual(["6.1", "6.1"]);
+        expect(calls).toHaveLength(1);
+        expect(await change(15, "4.4")).toEqual(["4.4", "6.1"]);
+        expect(calls).toHaveLength(2);
+    });
+
     it("speaks Home Assistant's language whatever an old configuration asks for, and takes its outline colour", async () => {
         const element = await card(hass("5.4", "fi"), { language: "en", border_colour: "rgba(255,255,255,.1)" } as never);
         expect(root(element).querySelector(".label")?.textContent).toBe("UV-indeksi");
